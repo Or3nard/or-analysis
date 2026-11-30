@@ -426,7 +426,7 @@ input.j{width:64px}
 </head>
 <body>
 <header>
-  <h1 title="Version du 2026-11-30 10:29 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
+  <h1 title="Version du 2026-11-30 10:33 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
   <select id="compSel" class="comp-sel" title="Championnat"></select>
   <select id="seasonSel" class="comp-sel" title="Saison"></select>
   <nav class="tabs" role="tablist">
@@ -3879,7 +3879,7 @@ function renderCorners(ms, TN, PI, f, LMS) {
 }
 
 // Nouvelle version publiée ? (vérifiée au chargement puis toutes les 5 minutes)
-const BUILD = '2026-11-30 10:29 UTC';
+const BUILD = '2026-11-30 10:33 UTC';
 async function checkVersion() {
   if (location.protocol === 'file:') return;
   try {
@@ -5491,9 +5491,8 @@ function lossOffInner() {
     const diff = v != null && avg != null ? v - avg : null, good = diff == null || Math.abs(diff) < .05 ? '' : diff < 0 ? 'up' : 'down', sr = shR(t.X);
     return `<tr data-ck="${t.k}" class="${isOn(t.k) ? 'on' : ''}${isOff(t.k) ? ' off' : ''}"><td class="txt"><span class="sty-dot" style="background:${t.c}"></span><b>${t.l}</b><br><small class="muted">${fmt(t.X.length / nM, 1)} par match · ${fmt(sr, 0)} % suivies d’un tir (moy. ${fmt(shR(t.XG), 0)} %)</small></td>`
       + `<td><b style="color:${cT}">${v == null ? '—' : fmt(v, 0) + ' %'}</b></td><td>${avg == null ? '—' : fmt(avg, 0) + ' %'}</td><td class="kd ${good}">${diff == null ? '—' : (diff >= 0 ? '+' : '−') + fmt(Math.abs(diff), 0) + ' pt'}</td>`
-      + `<td>${ix >= 0 ? `<em class="rk ${q}">${ordF(ix + 1)}</em>` : '—'}</td><td class="txt">${v == null ? '' : `<span class="kbar"><i class="avg" style="left:${pos(avg)}%"></i><b style="left:${pos(v)}%;background:${cT}"></b></span>`}</td>`
-      + `<td class="txt kb">${best ? `${logoHTML(best[0])}<span>${esc(st.TN[best[0]] || '')}</span> <b>${fmt(best[1], 0)} %</b>` : ''}</td></tr>`; }).join('');
-  const tbl = `<div class="tbl-wrap ktbl"><table><tr><th class="txt">Façon de perdre le ballon</th><th>${esc(st.TN[st.tid] || '')}</th><th>Moy. équipes</th><th>Écart</th><th>Rang</th><th class="txt">Position (← moins bon · meilleur →)</th><th class="txt">Meilleure équipe</th></tr>${rowsT}</table></div>`;
+      + `<td>${ix >= 0 ? `<em class="rk ${q}">${ordF(ix + 1)}</em>` : '—'}</td><td class="txt">${v == null ? '' : `<span class="kbar"><i class="avg" style="left:${pos(avg)}%"></i><b style="left:${pos(v)}%;background:${cT}"></b></span>`}</td></tr>`; }).join('');
+  const tbl = `<div class="tbl-wrap ktbl"><table><tr><th class="txt">Façon de perdre le ballon</th><th>${esc(st.TN[st.tid] || '')}</th><th>Moy. équipes</th><th>Écart</th><th>Rang</th><th class="txt">Position (← moins bon · meilleur →)</th></tr>${rowsT}</table></div>`;
   const how = stack + tbl;
   // 6. qui se répète, et qui
   const GR = {}; for (const e of A) { if (e.c === 'cpa') continue; const k = e.c + '|' + (e.r || '?') + '|' + e.z + e.ch; (GR[k] || (GR[k] = [])).push(e); }
