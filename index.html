@@ -426,7 +426,7 @@ input.j{width:64px}
 </head>
 <body>
 <header>
-  <h1 title="Version du 2026-11-30 10:36 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
+  <h1 title="Version du 2026-11-30 10:57 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
   <select id="compSel" class="comp-sel" title="Championnat"></select>
   <select id="seasonSel" class="comp-sel" title="Saison"></select>
   <nav class="tabs" role="tablist">
@@ -604,6 +604,7 @@ input.j{width:64px}
             <div><h3>Où vont les tirs dans la cage</h3><p class="sub" id="cageSub"></p><div id="cageOff" class="cage-wrap"></div>
               <h3 style="margin-top:14px">Les joueurs les plus dangereux</h3><div id="dgTop"></div></div>
           </div>
+          <div id="goalsOff" class="ph-sub"></div>
           <div class="ph-vis">
             <div><h3>Par où l’équipe entre dans la surface</h3><p class="sub" id="boxSub"></p><div id="boxLanes"></div>
               <button class="btn ph-more" data-more="fp">Voir les passes dans la surface</button><div class="ph-arrows" id="fpWrap" hidden><div id="fpMap"></div></div></div>
@@ -3879,7 +3880,7 @@ function renderCorners(ms, TN, PI, f, LMS) {
 }
 
 // Nouvelle version publiée ? (vérifiée au chargement puis toutes les 5 minutes)
-const BUILD = '2026-11-30 10:36 UTC';
+const BUILD = '2026-11-30 10:57 UTC';
 async function checkVersion() {
   if (location.protocol === 'file:') return;
   try {
@@ -5718,10 +5719,10 @@ function renderStyle(f, tid, TN) {
       + gauge('Construction', sc.cons, '#3b6fd8', 'possession, passes par possession, % de passes, xG en attaque placée') + gauge('Transition', sc.tran, '#e0842b', 'verticalité, xG en transition, récupérations hautes, tirs en contre')
       + '\u0001' + `<h3 class="sty-h">Comment elle construit</h3><div class="ph-kpis">${kpiRowHTML([['Possession', 'possPct', 1, '%', 1], ['Passes par possession', 'npPoss', 1, '', 1], ['Verticalité', 'vert', 1, '', 1], ['Jeu long (tiers déf.)', 'blongPct', 1, '%', 1]], f, tid, false, me.mp)}</div>`
       + `<h3 class="sty-h">Comment elle est dangereuse</h3><p class="sub" style="margin:0 0 6px">D’où viennent ses xG : surtout <b>${esc(top[0][4])}</b> (${pct100(S)[STY_O.indexOf(top[0])]} %) · barre grise = moyenne du championnat</p>${originCmp(S, lgS, me, ids, T, 'xg_', false)}`
-      + goalsBlock(me, tid, lg, f, TN, T, ids)
       + `<div class="ph-kpis" style="margin-top:10px">${kpiRowHTML([['xG en attaque placée', 'xg_pl', 1, 'pm'], ['xG en transition', 'xg_tr', 1, 'pm'], ['xG en jeu direct', 'xg_di', 1, 'pm'], ['xG sur CPA', 'xg_sp', 1, 'pm']], f, tid, false, me.mp)}</div>`;
   }
   { const [a, b] = left.split('\u0001'); $('#styleL').innerHTML = a; $('#styleB').innerHTML = b || ''; }
+  { const g = $('#goalsOff'); if (g) g.innerHTML = me ? goalsBlock(me, tid, lg, f, TN, T, ids) : '<h3 class="sty-h">Comment elle marque</h3><p class="rnote">Sélectionnez une équipe pour voir comment elle marque.</p>'; }
   // nuage : toutes les équipes
   const sz = 26, icon = t => { const d = logoData(t); if (!d) return null; const k = t + '@' + sz; let im = XC_IMG[k]; if (!im) { im = new Image(sz, sz); im.onload = () => scheduleRender(); im.src = d; XC_IMG[k] = im; } return im.complete && im.naturalWidth ? im : null; };
   const pts = ids.filter(t => SC[t].cons != null && SC[t].tran != null).map(t => ({x: SC[t].cons, y: SC[t].tran, lab: C[t] || TN[t], full: TN[t], tid: t, hl: t === tid, dim: !!tid && t !== tid, img: icon(t)}));
