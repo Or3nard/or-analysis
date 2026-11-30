@@ -426,7 +426,7 @@ input.j{width:64px}
 </head>
 <body>
 <header>
-  <h1 title="Version du 2026-11-30 10:33 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
+  <h1 title="Version du 2026-11-30 10:36 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
   <select id="compSel" class="comp-sel" title="Championnat"></select>
   <select id="seasonSel" class="comp-sel" title="Saison"></select>
   <nav class="tabs" role="tablist">
@@ -3879,7 +3879,7 @@ function renderCorners(ms, TN, PI, f, LMS) {
 }
 
 // Nouvelle version publiée ? (vérifiée au chargement puis toutes les 5 minutes)
-const BUILD = '2026-11-30 10:33 UTC';
+const BUILD = '2026-11-30 10:36 UTC';
 async function checkVersion() {
   if (location.protocol === 'file:') return;
   try {
@@ -4690,7 +4690,9 @@ function clSave(st) { try { localStorage.setItem(CL_KEY, JSON.stringify(st)); } 
 function clKey(card) { const h = card.querySelector(':scope > .card-head h2, :scope > .ph-head h2'); const sp = card.closest('.subpanel'), pn = card.closest('.panel');
   return (pn ? pn.id : '') + '|' + (sp ? sp.dataset.sub : '') + '|' + (card.id || (h ? h.textContent.trim() : '')); }
 function clApply(card, closed) { card.classList.toggle('cl-c', closed); const b = card.querySelector(':scope > .card-head .cl-chev, :scope > .ph-head .cl-chev'); if (b) b.textContent = closed ? '▸' : '▾';
-  if (!closed) setTimeout(() => window.dispatchEvent(new Event('resize')), 30); }
+  if (!closed) setTimeout(() => { window.dispatchEvent(new Event('resize'));
+    // graphiques non dessinés tant que la partie était réduite : on relance l'affichage
+    if ([...card.querySelectorAll('canvas[id]')].some(c => !S.charts[c.id] && c.offsetParent)) scheduleRender(); }, 30); }
 function initCollapsibles() {
   const st = clState();
   for (const pn of ['panel-tac', 'panel-phy']) { const P = document.getElementById(pn); if (!P) continue;
