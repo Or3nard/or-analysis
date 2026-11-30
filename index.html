@@ -426,7 +426,7 @@ input.j{width:64px}
 </head>
 <body>
 <header>
-  <h1 title="Version du 2026-11-26 08:12 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
+  <h1 title="Version du 2026-11-30 10:04 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
   <select id="compSel" class="comp-sel" title="Championnat"></select>
   <select id="seasonSel" class="comp-sel" title="Saison"></select>
   <nav class="tabs" role="tablist">
@@ -3879,7 +3879,7 @@ function renderCorners(ms, TN, PI, f, LMS) {
 }
 
 // Nouvelle version publiée ? (vérifiée au chargement puis toutes les 5 minutes)
-const BUILD = '2026-11-26 08:12 UTC';
+const BUILD = '2026-11-30 10:04 UTC';
 async function checkVersion() {
   if (location.protocol === 'file:') return;
   try {
@@ -5248,7 +5248,7 @@ const LOSS_CAT = [['pav', 'Passe courte vers l’avant', '#d0453f'], ['plat', 'P
   ['dp', 'Dépossédé au contact', '#2b6cb0'], ['mc', 'Mauvais contrôle', '#2e9e5b'], ['dr', 'Dribble raté', '#c2a01a'], ['cpa', 'Sur coup de pied arrêté', '#7a8699']];
 const LOSS_CL = Object.fromEntries(LOSS_CAT.map(([k, l, c]) => [k, {l, c}]));
 const LOSS_MO = [['rel', 'Relance du gardien', 'perte dans les 10 s d’une possession commencée par le gardien (6 m, ballon à la main)'], ['vite', 'Juste après avoir récupéré', 'perte dans les 5 s qui suivent la récupération du ballon, ou ballon jamais vraiment maîtrisé'],
-  ['cons', 'En construction', 'possession installée depuis plus de 5 s'], ['cpa', 'Sur coup de pied arrêté', 'touche, coup franc ou 6 m mal joués, ou perte juste après']];
+  ['cons', 'En construction', 'possession installée depuis plus de 5 s'], ['rj', 'Juste après une remise en jeu', 'perte dans les 10 s qui suivent une touche ou un coup franc de l’équipe'], ['cpa', 'Sur coup de pied arrêté', 'la touche, le coup franc ou le 6 m lui-même est mal joué']];
 const LOSS_ROLE = {GK: 'Gardien', CB: 'Défenseur central', FB: 'Latéral', CM: 'Milieu central', WM: 'Milieu excentré', FW: 'Attaquant'};
 // Arrondit des parts (en %) à l'entier en gardant un total de 100 (méthode des plus grands restes)
 function pct100(V) {
@@ -5269,7 +5269,8 @@ function lossGkLong(l, R) {
 }
 function lossPress(l) { if (l[4] === 'dp' || l[4] === 'dr') return 1; if (l[9] == null) return null; return l[9] < 2 ? 1 : 0; }
 function lossMoment(l, c) {
-  if (c === 'cpa' || (l[10] === 'cpa' && l[11] != null && l[11] <= 10)) return 'cpa';
+  if (c === 'cpa') return 'cpa';   // la remise en jeu elle-même (touche, coup franc, 6 m) est perdue
+  if (l[10] === 'cpa' && l[11] != null && l[11] <= 10) return 'rj';   // perte dans le jeu juste après une remise en jeu
   if (l[10] === 'rel' && l[11] != null && l[11] <= 10) return 'rel';
   return l[11] != null && l[11] <= 5 ? 'vite' : 'cons';
 }
@@ -5427,7 +5428,7 @@ function lossMapSVG(L, PI, TN, role) {
   return role === 'def' ? `<svg class="pitch loss-map" viewBox="49 -2 58 72">${pitchLines(true)}<g transform="rotate(180 52.5 34)">${zl}${dots}</g></svg>` : `<svg class="pitch loss-map" viewBox="-2 -2 58 72">${pitchLines(true)}${zl}${dots}</svg>`;
 }
 function lossHTML(ms, lgM, tid, role, f, TN, PI) {
-  const D = role === 'def', noSP = A => D ? A.filter(e => e.c !== 'cpa' && e.mo !== 'cpa') : A, L = noSP(lossList(ms, tid, role, f.qs));
+  const D = role === 'def', noSP = A => D ? A.filter(e => e.c !== 'cpa' && e.mo !== 'cpa' && e.mo !== 'rj') : A, L = noSP(lossList(ms, tid, role, f.qs));
   if (!L.length) return `<p class="rnote">${ms.some(m => m.ev) ? 'Réimportez les fichiers insight.jsonl de ces matchs pour analyser les pertes de balle (nouvelle version du traitement).' : 'Aucun match.'}</p>`;
   const LG = noSP(lossList(lgM, null, role, f.qs)), nTM = 2 * lgM.filter(m => m.ev && m.ev.loss).length || 1;
   const nM = tid ? new Set(L.map(e => e.m.id)).size || 1 : 2 * ms.filter(m => m.ev && m.ev.loss).length || 1;
@@ -5446,12 +5447,12 @@ function lossHTML(ms, lgM, tid, role, f, TN, PI) {
   const tbl = `<table class="gkz bu-t sty-eff"><tr><th class="txt">${D ? 'Comment l’adversaire perd le ballon' : 'Comment elle perd le ballon'}</th><th>Pertes</th><th>Par match</th><th>Sous pression</th><th>${D ? 'Tir de l’équipe' : 'Tir adverse'} ≤ 15 s</th><th>xG</th><th>Buts</th></tr>${rows}${tot}</table>`;
   // moment + zones
   const share = (A, fn) => A.length ? A.filter(fn).length / A.length * 100 : 0;
-  const MO = D ? LOSS_MO.filter(x => x[0] !== 'cpa') : LOSS_MO;
+  const MO = D ? LOSS_MO.filter(x => x[0] !== 'cpa' && x[0] !== 'rj') : LOSS_MO;
   const moP = pct100(MO.map(([k]) => L.filter(e => e.mo === k).length)), moA = pct100(MO.map(([k]) => LG.filter(e => e.mo === k).length));
-  const moRows = cmpRows(MO.map(([k, l, h], i) => ({l, sub: h, c: ['#5b6b7f', '#d0453f', '#2b6cb0', '#a9b3be'][i], v: moP[i], a: moA[i], d: moP[i] - moA[i],
+  const moRows = cmpRows(MO.map(([k, l, h], i) => ({l, sub: h, c: ['#5b6b7f', '#d0453f', '#2b6cb0', '#c2a01a', '#a9b3be'][i], v: moP[i], a: moA[i], d: moP[i] - moA[i],
     txt: `${moP[i]} % · ${L.filter(e => e.mo === k).length} perte${L.filter(e => e.mo === k).length > 1 ? 's' : ''}`, atxt: `moy. ${moA[i]} %`})), {max: 100, neutral: true});
-  const moBar = `<div class="sty-bar">${MO.map(([k, l, h], i) => { const v = share(L, e => e.mo === k); return v > 0 ? `<i style="width:${v}%;background:${['#5b6b7f', '#d0453f', '#2b6cb0', '#a9b3be'][i]}" data-tip="${esc(`${l} : ${moP[i]} % (${L.filter(e => e.mo === k).length}) · moy. ${moA[i]} %\n${h}`)}">${v >= 9 ? moP[i] + ' %' : ''}</i>` : ''; }).join('')}</div>`
-    + `<div class="sty-leg">${MO.map(([k, l], i) => `<span><i style="background:${['#5b6b7f', '#d0453f', '#2b6cb0', '#a9b3be'][i]}"></i>${l} <b>${moP[i]} %</b> <small>(moy. ${moA[i]} %)</small></span>`).join('')}</div>`;
+  const moBar = `<div class="sty-bar">${MO.map(([k, l, h], i) => { const v = share(L, e => e.mo === k); return v > 0 ? `<i style="width:${v}%;background:${['#5b6b7f', '#d0453f', '#2b6cb0', '#c2a01a', '#a9b3be'][i]}" data-tip="${esc(`${l} : ${moP[i]} % (${L.filter(e => e.mo === k).length}) · moy. ${moA[i]} %\n${h}`)}">${v >= 9 ? moP[i] + ' %' : ''}</i>` : ''; }).join('')}</div>`
+    + `<div class="sty-leg">${MO.map(([k, l], i) => `<span><i style="background:${['#5b6b7f', '#d0453f', '#2b6cb0', '#c2a01a', '#a9b3be'][i]}"></i>${l} <b>${moP[i]} %</b> <small>(moy. ${moA[i]} %)</small></span>`).join('')}</div>`;
   const ZK = [1, 0].flatMap(z => ['G', 'A', 'D'].map(c => z + c)), zP = pct100(ZK.map(k => L.filter(e => e.z + e.ch === k).length)), zA = pct100(ZK.map(k => LG.filter(e => e.z + e.ch === k).length)), zi = (z, c) => ZK.indexOf(z + c);
   const zoneGrid = `<table class="gkz loss-z"><tr><th class="txt"></th>${['G', 'A', 'D'].map(c => `<th>${LOSS_CH[c][0].toUpperCase() + LOSS_CH[c].slice(1)}</th>`).join('')}</tr>${[1, 0].map(z => `<tr><td class="txt" style="width:28%">${(D && z ? 'Milieu de leur camp' : LOSS_Z[z][0].toUpperCase() + LOSS_Z[z].slice(1))}</td>${['G', 'A', 'D'].map(c => { const A = L.filter(e => e.z === z && e.ch === c), v = share(L, e => e.z === z && e.ch === c), a = share(LG, e => e.z === z && e.ch === c), sh = A.filter(e => e.sh).length;
     return `<td style="background:rgba(208,69,63,${Math.min(.55, v / 45)})" data-tip="${esc(`${A.length} pertes (${zP[zi(z, c)]} %, moy. ${zA[zi(z, c)]} %)\n${sh} suivie(s) d’un tir`)}"><b>${zP[zi(z, c)]} %</b><br><small class="muted">moy. ${zA[zi(z, c)]} %</small></td>`; }).join('')}</tr>`).join('')}</table>`;
