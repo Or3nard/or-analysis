@@ -426,7 +426,7 @@ input.j{width:64px}
 </head>
 <body>
 <header>
-  <h1 title="Version du 2026-11-30 10:57 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
+  <h1 title="Version du 2026-11-30 11:02 UTC">OR <span>Analysis</span><small id="hdrCount"></small></h1>
   <select id="compSel" class="comp-sel" title="Championnat"></select>
   <select id="seasonSel" class="comp-sel" title="Saison"></select>
   <nav class="tabs" role="tablist">
@@ -581,11 +581,7 @@ input.j{width:64px}
           <div class="ph-head"><span class="chap-n">1</span><div><h2>Construction basse</h2><p>Est-ce que l’équipe sort proprement le ballon de derrière ?</p></div><span class="ph-verdict" id="phV1"></span></div>
           <div class="ph-kpis" id="phK1"></div>
           <div class="ph-one"><h3>Où vont les possessions</h3><p class="sub" id="pzSub"></p><div id="pzBody"></div></div>
-          <div class="ph-vis">
-            <div><h3>Comment l’équipe relance <label class="lbl chk" style="float:right;font-weight:400"><input type="checkbox" id="bmGk"> Gardien inclus</label></h3><p class="sub" id="relSub"></p><div id="relBars"></div></div>
-            <div><h3>Où l’équipe perd le ballon dans sa moitié</h3><p class="sub" id="lossSub"></p><div id="lossGrid"></div>
-              <button class="btn ph-more" data-more="bm">Voir les passes perdues</button><div class="ph-arrows" id="bmWrap" hidden><div id="bmMap"></div></div></div>
-          </div>
+          <div class="ph-one"><h3>Comment l’équipe relance <label class="lbl chk" style="float:right;font-weight:400"><input type="checkbox" id="bmGk"> Gardien inclus</label></h3><p class="sub" id="relSub"></p><div id="relBars"></div></div>
         </div>
         <div class="card c12 ph" id="ph2">
           <div class="ph-head"><span class="chap-n">2</span><div><h2>Zones de déséquilibre</h2><p>Est-ce que l’équipe arrive à casser les lignes et à avancer ?</p></div><span class="ph-verdict" id="phV2"></span></div>
@@ -3290,15 +3286,7 @@ function renderTactical() {
     // ---- 1. Construction basse
     { const r = possZones(ms, tmFocus, f.qs, PMODE, cF, 0);
       $('#pzBody').innerHTML = r.html; $('#pzSub').textContent = r.sub; bindPossZones($('#pzBody')); }
-    const withGk = $('#bmGk').checked, loss = [], lostP = [];
-    for (const m of ms) if (m.ev) {
-      const GK = gkSetOf(m);
-      for (const e of m.ev.passes) if (f.qs.has(e.q) && mine(e) && !e.c && e.x0 < 52.5 && (withGk || !GK.has(e.p))) { loss.push({x: e.x0, y: e.y0}); if (e.x0 < 35) lostP.push(e); }
-      for (const e of m.ev.opta) if ((e.t === 50 || (e.t === 61 && !e.o)) && f.qs.has(e.q) && mine(e) && e.x < 50 && (withGk || !GK.has(e.p))) loss.push({x: e.x * 1.05, y: (100 - e.y) * .68});
-    }
-    $('#lossSub').textContent = `${cnt(loss.length)} pertes${PMODE ? ' par match' : ''} (passes ratées + dépossessions)${withGk ? '' : ', hors gardien'} · son but à gauche`;
-    $('#lossGrid').innerHTML = zoneGridSVG(loss, '#d0453f', {xs: [0, 17.5, 35, 52.5], div: PMODE ? nM : 1, restLabel: 'camp adverse (non compté)'});
-    $('#bmMap').innerHTML = passMapSVG(lostP, PI, TN, cF);
+    const withGk = $('#bmGk').checked;
     { const RB = [[0, 15, 'Courtes (< 15 m)'], [15, 30, 'Moyennes (15-30 m)'], [30, 200, 'Longues (≥ 30 m)']].map(x => ({l: x[2], a: x[0], b: x[1], n: 0, ok: 0})); let tot = 0;
       const LN = [0, 1, 2].map(() => ({n: 0, ok: 0})), WHO = {};
       for (const m of ms) if (m.ev) { const GK = gkSetOf(m); for (const e of m.ev.passes) if (f.qs.has(e.q) && mine(e) && e.x0 < 35 && (withGk || !GK.has(e.p))) {
@@ -3313,7 +3301,7 @@ function renderTactical() {
       $('#relBars').innerHTML = `<div class="rel-sec"><h4>Longueur des passes</h4><div class="gkd">${RB.map(r => bar(r.l, r.n, r.ok, mx, `${tot ? Math.round(r.n / tot * 100) : 0} % des passes · ${r.n ? Math.round(r.ok / r.n * 100) : 0} % réussies`)).join('')}</div></div>`
         + `<div class="rel-sec"><h4>Couloir de sortie <small>(passes qui quittent le tiers défensif)</small></h4><div class="gkd">${['Côté gauche', 'Axe', 'Côté droit'].map((l, i) => bar(l, LN[i].n, LN[i].ok, mxL, `${totL ? Math.round(LN[i].n / totL * 100) : 0} % · ${LN[i].n ? Math.round(LN[i].ok / LN[i].n * 100) : 0} % réussies`)).join('')}</div></div>`
         + `<div class="rel-sec"><h4>Qui sort le ballon <small>(passes réussies vers le tiers médian)</small></h4>${top.length ? `<div class="top5">${top.map(([id, w]) => `<div class="t5"><span class="t5n">${esc(PI[id].name)}<small>${fmt(w.n)} passes dans son tiers · ${w.n ? Math.round(w.ok / w.n * 100) : 0} % réussies</small></span><i><b style="width:${w.out / mxW * 100}%;background:${clubColor(w.tm)}"></b></i><em>${cnt(w.out)}</em></div>`).join('')}</div>` : '<div class="empty">—</div>'}</div>`
-        + `<p class="note">Barre claire = volume, barre foncée = passes réussies. « Gardien inclus » s’applique aussi aux pertes de balle.</p>`; }
+        + `<p class="note">Barre claire = volume, barre foncée = passes réussies.</p>`; }
     // ---- 2. Zones de déséquilibre
     const dz = [], lbP = [];
     for (const m of ms) if (m.ev) {
@@ -3880,7 +3868,7 @@ function renderCorners(ms, TN, PI, f, LMS) {
 }
 
 // Nouvelle version publiée ? (vérifiée au chargement puis toutes les 5 minutes)
-const BUILD = '2026-11-30 10:57 UTC';
+const BUILD = '2026-11-30 11:02 UTC';
 async function checkVersion() {
   if (location.protocol === 'file:') return;
   try {
