@@ -3340,7 +3340,7 @@ function renderTactical() {
       for (const e of m.ev.carries) if (f.qs.has(e.q) && mine(e) && e.x1 - e.x0 >= 10) dz.push({x: e.x1, y: e.y1});
     }
     $('#dzSub').textContent = `${cnt(dz.length)} déséquilibres${PMODE ? ' par match' : ''} : réception d’une passe qui casse une ligne ou fin d’une conduite progressive`;
-    $('#dzGrid').innerHTML = zoneGridSVG(dz, cF, {xs: [0, 35, 52.5, 70, 88.5, 105], div: PMODE ? nM : 1});
+    $('#dzGrid').innerHTML = zoneGridSVG(dz, cF, {xs: [0, 35, 70, 105], div: PMODE ? nM : 1});
     $('#passMap').innerHTML = passMapSVG(lbP, PI, TN, cF);
     const topBy = (fn, n = 5) => plRows.filter(r => !tmFocus || r.tid === tmFocus).map(r => ({r, v: fn(r.o)})).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, n);
     const topList = (L, lab, sub) => { const mx = Math.max(1e-9, ...L.map(x => x.v)); return L.length ? `<div class="top5">${L.map(x => `<div class="t5"><span class="t5n">${esc(x.r.name)}<small>${esc(sub(x.r.o))}</small></span><i><b style="width:${x.v / mx * 100}%;background:${clubColor(x.r.tid)}"></b></i><em>${lab(x.v)}</em></div>`).join('')}</div>` : '<div class="empty">Aucun joueur.</div>'; };
