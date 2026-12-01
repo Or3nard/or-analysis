@@ -5480,13 +5480,13 @@ function dzRender() {
   const lab = ['Gauche', 'Axe', 'Droite'].map((l, j) => `<rect x=".5" y="${DZ_YS[j] + .6}" width="${l.length * 1.55 + 1.6}" height="3.4" rx="1" fill="var(--surface)" fill-opacity=".85" pointer-events="none"/><text x="1.3" y="${DZ_YS[j] + 3.1}" font-size="2.3" fill="var(--text-2)" font-weight="700" pointer-events="none">${l.toUpperCase()}</text>`).join('');
   $('#dzGrid').innerHTML = `<svg class="pitch dz-svg" viewBox="-1.5 -1.5 108 71">${cells}<g opacity=".5" pointer-events="none">${pitchLines(true)}</g>${lab}</svg>`;
   // actions (flèches)
-  const big = A.length > 400, B = big ? A.slice(0, 400) : A;
+  const big = A.length > 3000, B = big ? A.slice(0, 3000) : A, thin = A.length > 300;   // toutes les actions (au-delà de 3000, très rare, les premières seulement)
   const arr = B.map(a => { const e = a.e, c = a.k === 'p' ? cF : light, nm = (PI[e.p] || {}).name || '—', opp = otherSide(a.m, e.tm);
     const tip = `${nm} · J${a.m.j} contre ${TN[opp] || ''} · ${Math.floor((e.mi || 0)) + 1}e\n${a.k === 'p' ? 'Passe qui casse une ligne' : `Conduite progressive (${fmt(e.x1 - e.x0, 0)} m)${a.el != null ? ` · ${a.el} adversaire(s) éliminé(s)` : ''}`}`;
-    return `<g data-tip="${esc(tip)}"><line x1="${e.x0}" y1="${e.y0}" x2="${e.x1}" y2="${e.y1}" stroke="${c}" stroke-width="${a.k === 'p' ? .35 : .45}" stroke-opacity=".8"${a.k === 'c' ? ' stroke-dasharray="1.2 .7"' : ''} marker-end="url(#dzA${a.k})"/><circle cx="${e.x0}" cy="${e.y0}" r=".55" fill="${c}"/></g>`; }).join('');
+    return `<g data-tip="${esc(tip)}"><line x1="${e.x0}" y1="${e.y0}" x2="${e.x1}" y2="${e.y1}" stroke="${c}" stroke-width="${(a.k === 'p' ? .35 : .45) * (thin ? .7 : 1)}" stroke-opacity="${thin ? .5 : .8}"${a.k === 'c' ? ' stroke-dasharray="1.2 .7"' : ''} marker-end="url(#dzA${a.k})"/><circle cx="${e.x0}" cy="${e.y0}" r=".55" fill="${c}"/></g>`; }).join('');
   const mk = (id, c) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`;
   const nP = A.filter(a => a.k === 'p').length, nC = A.length - nP;
-  $('#dzMapSub').textContent = `${nP} passe${nP > 1 ? 's' : ''} qui cassent une ligne · ${nC} conduite${nC > 1 ? 's' : ''} progressive${nC > 1 ? 's' : ''}${big ? ' · 400 premières affichées' : ''}`;
+  $('#dzMapSub').textContent = `${nP} passe${nP > 1 ? 's' : ''} qui cassent une ligne · ${nC} conduite${nC > 1 ? 's' : ''} progressive${nC > 1 ? 's' : ''}${big ? ' · 3000 premières affichées' : ''}`;
   $('#dzMap').innerHTML = `<svg class="pitch dz-svg" viewBox="-1.5 -1.5 108 71"><defs>${mk('dzAp', cF)}${mk('dzAc', light)}</defs>${pitchLines(true)}${st.sel.size ? [...st.sel].map(k => { const i = k % 3, j = Math.floor(k / 3); return `<rect x="${DZ_XS[i]}" y="${DZ_YS[j]}" width="${DZ_XS[i + 1] - DZ_XS[i]}" height="${DZ_YS[j + 1] - DZ_YS[j]}" fill="${cF}" fill-opacity=".08" stroke="${cF}" stroke-width=".3" stroke-dasharray="1 1"/>`; }).join('') : ''}${arr}</svg>`;
   $('#dzLeg').innerHTML = `<span><i style="background:${cF}"></i>Passe qui casse une ligne</span><span><i style="background:${light}"></i>Conduite progressive (pointillé)</span><span class="muted">but adverse à droite</span>`;
 }
