@@ -2408,6 +2408,7 @@ const TAC = {
   crASh: {l: 'Centres concédés menant directement à un tir', t: 'add'}, crAShPct: {l: '% centres concédés menant directement à un tir', t: 'ratio', d: 1, f: o => o.crA ? o.crASh / o.crA * 100 : null},
   cross: {l: 'Centres', t: 'add'}, crossPct: {l: '% centres', t: 'ratio', d: 1, f: o => o.cross ? o.crossOk / o.cross * 100 : null},
   carryProg: {l: 'Conduites prog.', t: 'add', h: 'Conduites gagnant ≥ 10 m'},
+  f3All: {l: 'Entrées dernier tiers (passes + conduites)', t: 'add', f: o => o.f3 + o.carryF3},
   carryEl: {l: 'Conduites qui éliminent / match', t: 'ratio', d: 1, f: o => o.celM ? o.carryElN / o.celM : null, h: 'Conduites vers l’avant qui laissent derrière le ballon au moins un adversaire situé à moins de 7 m de la trajectoire (tracking)'},
   carryElP: {l: 'Adversaires éliminés en conduite / match', t: 'ratio', d: 1, f: o => o.celM ? o.carryElP / o.celM : null}, carryD: {l: 'Dist. conduite (m)', t: 'add'},
   drbOk: {l: 'Dribbles réussis', t: 'add'}, drbPct: {l: '% dribbles', t: 'ratio', d: 1, f: o => o.drb ? o.drbOk / o.drb * 100 : null},
@@ -3310,7 +3311,7 @@ function renderTactical() {
        ['Passes progressives', 'prog', 1, 'pm', 'Passe réussie qui fait avancer le ballon d’au moins 10 m et arrive au-delà des 35 premiers mètres.'],
        ['Conduites progressives (≥ 10 m)', 'carryProg', 1, 'pm', 'Conduite de balle qui fait avancer le ballon d’au moins 10 m vers le but adverse.'],
        ['Conduites qui éliminent', 'carryEl', 1, 'pmx', 'Conduite vers l’avant qui laisse derrière le ballon au moins un adversaire situé à moins de 7 m de sa trajectoire.'],
-       ['Entrées dans le dernier tiers', 'f3', 1, 'pm', 'Passe réussie qui part d’avant les 70 m et arrive dans le dernier tiers (conduites non comptées).']],
+       ['Entrées dans le dernier tiers', 'f3All', 1, 'pm', 'Passe réussie ou conduite de balle qui part d’avant les 70 m et arrive dans le dernier tiers.']],
       [['Entrées dans la surface', 'box', 1, 'pm'], ['Tirs', 'sh', 1, 'pm'], ['xG', 'xg', 1, 'pm2'], ['Buts', 'gf', 1, 'pm2']]
     ], ['Construction basse', 'Zones de déséquilibre', '30 derniers mètres'], tmFocus, TN, f, !PMODE, tmFocus && T[tmFocus] ? T[tmFocus].mp : 1);
     // ---- 1. Construction basse
