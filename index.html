@@ -5409,14 +5409,17 @@ function lossZoneHTML(PTS, LPTS, nM) {
 function lossMapSVG(L, PI, TN, role) {
   const RED = '#d0453f';
   const minute = l => Math.floor((l[1] === 2 ? 45 : 0) + l[2] / 60) + 1;
-  const big = L.length > 250, rr = big ? .6 : .85;
+  const big = L.length > 250, rr = big ? .6 : .85; let maxX = 0;
   const dots = L.slice(0, 1500).map(e => { const l = e.l, x = l[5] * 1.05, y = (100 - l[6]) * .68, col = LOSS_CL[e.c].c;
     const opp = otherSide(e.m, e.tm);
     const tip = `${PI[e.p] ? PI[e.p].name : '—'} · ${minute(l)}e contre ${TN[opp] || ''} (J${e.m.j})\n${LOSS_CL[e.c].l}${e.c === 'rtd' && PI[l[16]] ? ` (dégagement de ${PI[l[16]].name})` : ''}${l[9] != null ? ` · adversaire le plus proche à ${fmt(l[9], 1)} m` : ''}\n${LOSS_MO.find(x => x[0] === e.mo)[1]}${e.sh ? `\n${role === 'def' ? 'Suivie d’un tir de l’équipe' : 'Suivie d’un tir adverse'} (${fmt(e.xg, 2)} xG)${e.g ? ' · BUT' : ''}` : ''}`;
-    const ln = !big && (e.c === 'pav' || e.c === 'plat' || e.c === 'rtd') && l[7] != null ? `<line x1="${x}" y1="${y}" x2="${r1(l[7] * 1.05)}" y2="${r1((100 - l[8]) * .68)}" stroke="${col}" stroke-width=".28" stroke-opacity=".55" stroke-dasharray="1 .6"/>` : '';
+    const isLg = e.c === 'pl' && role !== 'def', ex = l[7] != null ? r1(l[7] * 1.05) : null, ey = l[8] != null ? r1((100 - l[8]) * .68) : null;
+    if (isLg && ex != null) maxX = Math.max(maxX, ex);
+    // jeu long : trait jusqu'au point d'arrivée du ballon + petit rond creux à l'arrivée
+    const ln = !big && (e.c === 'pav' || e.c === 'plat' || e.c === 'rtd' || isLg) && ex != null ? `<line x1="${x}" y1="${y}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width="${isLg ? .35 : .28}" stroke-opacity="${isLg ? .7 : .55}" stroke-dasharray="1 .6"/>${isLg ? `<circle cx="${ex}" cy="${ey}" r=".75" fill="#fff" stroke="${col}" stroke-width=".35" data-tip="${esc('Arrivée du jeu long')}"/>` : ''}` : '';
     return `<g data-lc="${e.c}">${ln}<circle cx="${r1(x)}" cy="${r1(y)}" r="${e.sh ? rr + .3 : rr}" fill="${col}" fill-opacity=".85" stroke="${e.g ? '#111' : e.sh ? RED : '#fff'}" stroke-width="${e.sh ? .45 : .18}" data-tip="${esc(tip)}"/></g>`; }).join('');
   const zl = `<line x1="35" y1="0" x2="35" y2="68" stroke="var(--pitch-line)" stroke-width=".2" stroke-dasharray="1 1"/>`;
-  return role === 'def' ? `<svg class="pitch loss-map" viewBox="49 -2 58 72">${pitchLines(true)}<g transform="rotate(180 52.5 34)">${zl}${dots}</g></svg>` : `<svg class="pitch loss-map" viewBox="-2 -2 58 72">${pitchLines(true)}${zl}${dots}</svg>`;
+  return role === 'def' ? `<svg class="pitch loss-map" viewBox="49 -2 58 72">${pitchLines(true)}<g transform="rotate(180 52.5 34)">${zl}${dots}</g></svg>` : `<svg class="pitch loss-map" viewBox="-2 -2 ${maxX > 54 ? Math.min(109, Math.ceil(maxX) + 4) : 58} 72">${pitchLines(true)}${zl}${dots}</svg>`;
 }
 
 /* ---------- Pertes dans son camp (Offensif, une équipe) : résumé, où, comment, quand, ce que ça coûte, qui ----------
@@ -5464,7 +5467,7 @@ function lossOffInner() {
   const Lmap = st.all ? A : A.filter(e => e.sh);
   const cost = `<h3 class="sty-h" style="margin-top:4px">Les pertes qui ont coûté cher</h3><p class="sub" style="margin:0 0 6px">${st.all ? `Toutes les pertes (${A.length})` : `Pertes suivies d’un tir adverse dans les 15 s (${Lmap.length})`} · <button class="btn lo-all" data-loall>${st.all ? 'Seulement celles qui ont coûté cher' : 'Toutes les pertes'}</button></p>`
     + (Lmap.length ? lossMapSVG(Lmap, PI, TN, 'off') : '<p class="rnote">Aucune perte suivie d’un tir avec ces filtres.</p>')
-    + `<div class="sty-leg loss-leg">${LOSS_CAT.filter(([k]) => Lmap.some(e => e.c === k)).map(([k, l, c]) => `<span data-lossc="${k}" title="Cliquer pour mettre en avant"><i style="background:${c}"></i>${l}</span>`).join('')}<span class="muted">cercle rouge = tir adverse · contour noir = but</span></div>`;
+    + `<div class="sty-leg loss-leg">${LOSS_CAT.filter(([k]) => Lmap.some(e => e.c === k)).map(([k, l, c]) => `<span data-lossc="${k}" title="Cliquer pour mettre en avant"><i style="background:${c}"></i>${l}</span>`).join('')}<span class="muted">cercle rouge = tir adverse · contour noir = but${Lmap.some(e => e.c === 'pl') ? ' · rond blanc au bout du pointillé = arrivée du jeu long' : ''}</span></div>`;
   // 4. comment
   const hP = pct100(LOSS_CAT.map(([k]) => LZ.filter(e => e.c === k).length)), hA = pct100(LOSS_CAT.map(([k]) => LGZ.filter(e => e.c === k).length));
   const TY = LOSS_CAT.map(([k, l, c], i) => ({k, l, c, X: LZ.filter(e => e.c === k), XG: LGZ.filter(e => e.c === k), v: hP[i], a: hA[i]})).filter(t => t.X.length || t.XG.length);
