@@ -589,7 +589,7 @@ input.j{width:64px}
           <div class="ph-one"><h3>Les joueurs qui font progresser le jeu</h3><p class="sub" id="lbTopSub"></p><div id="lbTop"></div></div>
           <p class="e30-f" id="dzFilt" hidden></p>
           <div class="ph-vis">
-            <div><h3>Où l’équipe casse les lignes</h3><p class="sub" id="dzSub"></p><div id="dzGrid"></div></div>
+            <div><h3>D’où l’équipe casse les lignes</h3><p class="sub" id="dzSub"></p><div id="dzGrid"></div></div>
             <div><h3>Les actions qui cassent les lignes</h3><p class="sub" id="dzMapSub"></p><div id="dzMap"></div><div class="sty-leg" id="dzLeg"></div></div>
           </div>
         </div>
@@ -5457,7 +5457,7 @@ function lossMapSVG(L, PI, TN, role) {
 /* ---------- Zones de déséquilibre (Offensif, chapitre 2) : joueurs, zones et actions, filtrés par zone d'arrivée ---------- */
 let DZS = null;
 const DZ_XS = [0, 35, 70, 105], DZ_YS = [0, 68 / 3, 136 / 3, 68], DZ_ZN = ['G', 'A', 'D'].flatMap(c => ['son tiers', 'milieu de terrain', 'dernier tiers'].map(z => z + ', ' + {G: 'côté gauche', A: 'axe', D: 'côté droit'}[c]));
-const dzZone = a => zIdx({x: a.e.x1, y: a.e.y1}, DZ_XS, DZ_YS);
+const dzZone = a => zIdx({x: a.e.x0, y: a.e.y0}, DZ_XS, DZ_YS);   // zone de départ de la passe ou de la conduite
 function dzRender() {
   const st = DZS; if (!st) return; const {cF, PI, TN, div} = st, A = st.sel.size ? st.ev.filter(a => st.sel.has(dzZone(a))) : st.ev, cnt = v => div > 1 ? fmt(v / div, 1) : fmt(v);
   const light = `color-mix(in srgb, ${cF} 45%, var(--surface))`;
@@ -5466,14 +5466,14 @@ function dzRender() {
   // joueurs
   const byP = {}; for (const a of A) { const p = a.e.p; if (!p) continue; const o = byP[p] || (byP[p] = {p, tm: a.e.tm, lb: 0, cp: 0, el: 0, elK: 0, f3: 0}); if (a.k === 'p') o.lb++; else { o.cp++; if (a.el != null) { o.elK++; if (a.el > 0) o.el++; } } if (a.e.x0 < 70 && a.e.x1 >= 70) o.f3++; }
   const P = Object.values(byP).sort((a, b) => (b.lb + b.cp) - (a.lb + a.cp)).slice(0, 8), mx = Math.max(1, ...P.map(o => o.lb + o.cp)), SR = seasonRoles();
-  $('#lbTopSub').innerHTML = `Passes qui cassent une ligne <i class="sw" style="background:${cF}"></i> + conduites progressives <i class="sw" style="background:${light}"></i>${st.sel.size ? ' · arrivées dans les zones choisies' : ''}${S.f.team ? '' : ' · tout le championnat'}`;
+  $('#lbTopSub').innerHTML = `Passes qui cassent une ligne <i class="sw" style="background:${cF}"></i> + conduites progressives <i class="sw" style="background:${light}"></i>${st.sel.size ? ' · parties des zones choisies' : ''}${S.f.team ? '' : ' · tout le championnat'}`;
   $('#lbTop').innerHTML = P.length ? `<div class="pg">${P.map((o, i) => { const tot = o.lb + o.cp, nm = (PI[o.p] || {}).name || '—';
     return `<div class="pg-r"><span class="pg-n">${i + 1}</span><div class="pg-who">${logoHTML(o.tm)}<div><b data-lbpid="${esc(o.p)}">${esc(nm)}</b><small>${esc(LOSS_ROLE[SR[o.p]] || '')}</small></div></div>`
       + `<div class="pg-bar"><div style="width:${tot / mx * 100}%">${o.lb ? `<i style="flex:${o.lb};background:${cF}" data-tip="${esc(`${o.lb} passe(s) qui cassent une ligne`)}">${o.lb / mx > .06 ? o.lb : ''}</i>` : ''}${o.cp ? `<i style="flex:${o.cp};background:${light};color:var(--text)" data-tip="${esc(`${o.cp} conduite(s) progressive(s)`)}">${o.cp / mx > .06 ? o.cp : ''}</i>` : ''}</div></div>`
       + `<b class="pg-t">${tot}</b><div class="pg-ch">${o.elK ? `<span title="Conduites progressives qui laissent au moins un adversaire derrière le ballon (couloir de 7 m)">${o.el} qui élimine${o.el > 1 ? 'nt' : ''}</span>` : ''}<span title="Actions qui arrivent dans le dernier tiers">${o.f3} entrée${o.f3 > 1 ? 's' : ''} dernier tiers</span></div></div>`; }).join('')}</div>` : '<div class="empty">Aucun joueur.</div>';
   // zones
   const G = Array(9).fill(0); st.ev.forEach(a => G[dzZone(a)]++); const tot = G.reduce((x, y) => x + y, 0) || 1, gm = Math.max(1, ...G);
-  $('#dzSub').textContent = `${cnt(st.ev.length)} déséquilibres${div > 1 ? ' par match' : ''} · zone d’arrivée de la passe ou de la conduite · cliquez sur une ou plusieurs zones pour filtrer`;
+  $('#dzSub').textContent = `${cnt(st.ev.length)} déséquilibres${div > 1 ? ' par match' : ''} · zone de départ de la passe ou de la conduite · cliquez sur une ou plusieurs zones pour filtrer`;
   const cells = G.map((n, k) => { const i = k % 3, j = Math.floor(k / 3), x = DZ_XS[i], y = DZ_YS[j], w = DZ_XS[i + 1] - x, h = DZ_YS[j + 1] - y, a = n / gm, on = st.sel.has(k), off = st.sel.size && !on, txt = a > .7 ? '#fff' : 'var(--text)';
     return `<g data-dz="${k}" style="cursor:pointer"${off ? ' opacity=".35"' : ''} data-tip="${esc(`${DZ_ZN[k]}\n${cnt(n)} déséquilibre(s)${div > 1 ? ' par match' : ''} · ${Math.round(n / tot * 100)} %`)}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${cF}" fill-opacity="${(.06 + .8 * a).toFixed(2)}" stroke="${on ? 'var(--text)' : 'var(--surface)'}" stroke-width="${on ? .8 : .35}"/>`
       + `<text x="${x + w / 2}" y="${y + h / 2 + .8}" text-anchor="middle" font-size="5" font-weight="800" fill="${txt}">${cnt(n)}</text><text x="${x + w / 2}" y="${y + h / 2 + 5.3}" text-anchor="middle" font-size="2.6" fill="${txt}" fill-opacity=".85">${Math.round(n / tot * 100)} %</text></g>`; }).join('');
