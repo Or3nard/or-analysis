@@ -1497,7 +1497,7 @@ async function importFiles(list) {
 }
 
 /* ---------- Tracking : positions et trajectoire du ballon autour des corners ---------- */
-const TRK_VER = 3, SPD_VER = 3, BU_VER = 2, CEL_VER = 1;
+const TRK_VER = 3, SPD_VER = 3, BU_VER = 2, CEL_VER = 2, CEL_LANE = 7;
 const cornerKey = c => c.per + '|' + Math.round(c.gc * 10);
 async function procTracking(m, file) {
   const C = [...((m.ev && m.ev.corners) || []).map(c => ({...c, _k: 'c', _o: c})), ...((m.ev && m.ev.fks) || []).map(c => ({...c, _k: 'f', _o: c}))];
@@ -1554,7 +1554,7 @@ async function procTracking(m, file) {
   const CRY = (m.ev && m.ev.carries) || [], CPOS = CRY.map(() => [null, null, 1e9]);
   const CW = CRY.map((c, i) => ({i, c, per: c.per, a: c.fi, b: c.fi1})).filter(w => w.a != null && w.b != null && w.c.x1 > w.c.x0);
   const celFrame = (per, fi, o) => { for (const w of CW) { if (w.per !== per || fi < w.a || fi > w.b) continue; const c = w.c, pr = m.periods.find(p => p.n === per) || {}, attHome = c.tm === m.home.id, sgn = (attHome === (pr.hap !== false)) ? 1 : -1;
-      const pos = () => { const X = {}; ((attHome ? o.awayPlayers : o.homePlayers) || []).forEach(p => { if (p.playerId && p.xyz) X[p.playerId] = nxD(sgn * p.xyz[0]); }); return X; };
+      const pos = () => { const X = {}; ((attHome ? o.awayPlayers : o.homePlayers) || []).forEach(p => { if (p.playerId && p.xyz) X[p.playerId] = [nxD(sgn * p.xyz[0]), (WW / 2 - sgn * p.xyz[1]) / WW * 68]; }); return X; };
       if (fi === w.a) { CPOS[w.i][0] = pos(); continue; }
       if (!o.ball || !o.ball.xyz) continue; const bx = nxD(sgn * o.ball.xyz[0]), by = (WW / 2 - sgn * o.ball.xyz[1]) / WW * 68, d = Math.hypot(bx - c.x1, by - c.y1);
       if (d < CPOS[w.i][2]) { CPOS[w.i][1] = pos(); CPOS[w.i][2] = d; } } };
@@ -1572,7 +1572,11 @@ async function procTracking(m, file) {
     const med = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
     m.bus = {v: BU_VER, n: BU.length, L: BU.map(w => w.N.length >= 4 ? [mode(w.N), med(w.P)] : null)}; }
   m.cel = {v: CEL_VER, n: CRY.length, L: CRY.map((c, i) => { const [A, B, dB] = CPOS[i]; if (!A || !B || dB > 4) return null;
-    return Object.keys(A).filter(pid => A[pid] > c.x0 + .5 && B[pid] != null && B[pid] < c.x1 - .5).length; })};
+    // adversaire éliminé : entre le ballon et son but au départ, derrière le ballon à l'arrivée,
+    // et à moins de CEL_LANE m de la trajectoire de la conduite au départ (couloir de 7 m de chaque côté)
+    const dx = c.x1 - c.x0, dy = c.y1 - c.y0, L2 = dx * dx + dy * dy || 1;
+    const lane = ([x, y]) => { const t = Math.max(0, Math.min(1, ((x - c.x0) * dx + (y - c.y0) * dy) / L2)); return Math.hypot(x - c.x0 - t * dx, y - c.y0 - t * dy); };
+    return Object.keys(A).filter(pid => A[pid][0] > c.x0 + .5 && B[pid] && B[pid][0] < c.x1 - .5 && lane(A[pid]) <= CEL_LANE).length; })};
   const L = m.L, Wd = m.W, nx = x => r1((x + L / 2) / L * 105), ny = y => r1((Wd / 2 - y) / Wd * 68);
   let n = 0;
   for (const w of W) {
@@ -2404,7 +2408,7 @@ const TAC = {
   crASh: {l: 'Centres concédés menant directement à un tir', t: 'add'}, crAShPct: {l: '% centres concédés menant directement à un tir', t: 'ratio', d: 1, f: o => o.crA ? o.crASh / o.crA * 100 : null},
   cross: {l: 'Centres', t: 'add'}, crossPct: {l: '% centres', t: 'ratio', d: 1, f: o => o.cross ? o.crossOk / o.cross * 100 : null},
   carryProg: {l: 'Conduites prog.', t: 'add', h: 'Conduites gagnant ≥ 10 m'},
-  carryEl: {l: 'Conduites qui éliminent / match', t: 'ratio', d: 1, f: o => o.celM ? o.carryElN / o.celM : null, h: 'Conduites vers l’avant qui laissent au moins un adversaire derrière le ballon (tracking)'},
+  carryEl: {l: 'Conduites qui éliminent / match', t: 'ratio', d: 1, f: o => o.celM ? o.carryElN / o.celM : null, h: 'Conduites vers l’avant qui laissent derrière le ballon au moins un adversaire situé à moins de 7 m de la trajectoire (tracking)'},
   carryElP: {l: 'Adversaires éliminés en conduite / match', t: 'ratio', d: 1, f: o => o.celM ? o.carryElP / o.celM : null}, carryD: {l: 'Dist. conduite (m)', t: 'add'},
   drbOk: {l: 'Dribbles réussis', t: 'add'}, drbPct: {l: '% dribbles', t: 'ratio', d: 1, f: o => o.drb ? o.drbOk / o.drb * 100 : null},
   rec: {l: 'Réceptions', t: 'add'},
