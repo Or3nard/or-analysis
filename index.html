@@ -2212,7 +2212,7 @@ function aggTacticalRaw(ms, qsOverride) {
       if (g.p && !g.og) p(g.p).gf++;
       if (g.a) { p(g.a).ast++; t(g.tm).ast++; }
     }
-    for (const l of lossAll(m)) { if (l[0] !== H && l[0] !== A) continue; if (lossGkLong(l, SR) || lossCat(l) === 'cpa') continue; if (!qs.has(quarter(l[1], l[2] / 60))) continue;
+    for (const l of lossAll(m)) { if (l[0] !== H && l[0] !== A) continue; if (lossGkLong(l, SR)) continue; { const c = lossCat(l); if (c === 'cpa' || lossMoment(l, c) === 'rj') continue; } if (!qs.has(quarter(l[1], l[2] / 60))) continue;
       const pr = lossPress(l);
       for (const [o, k] of [[t(l[0]), 'ls'], [t(opp(l[0])), 'lf'], [l[3] && p(l[3]), 'ls']]) { if (!o) continue;
         o[k + 'N']++; if (l[5] < 33.3) o[k + 'L']++; if (pr != null) { o[k + 'PK']++; o[k + 'P'] += pr; } if (l[13]) o[k + 'Sh']++; o[k + 'Xg'] += l[14]; o[k + 'G'] += l[15]; } }
@@ -5239,7 +5239,7 @@ const LOSS_CAT_ALL = [['pav', 'Passe courte vers l’avant', '#d0453f'], ['plat'
   ['dp', 'Dépossédé au contact', '#2b6cb0'], ['mc', 'Mauvais contrôle', '#2e9e5b'], ['dr', 'Dribble raté', '#c2a01a'], ['cpa', 'Sur coup de pied arrêté', '#7a8699']], LOSS_CAT = LOSS_CAT_ALL.filter(x => x[0] !== 'cpa');
 const LOSS_CL = Object.fromEntries(LOSS_CAT_ALL.map(([k, l, c]) => [k, {l, c}]));
 const LOSS_MO = [['rel', 'Relance du gardien', 'perte dans les 10 s d’une possession commencée par le gardien (6 m, ballon à la main)'], ['vite', 'Juste après avoir récupéré', 'perte dans les 5 s qui suivent la récupération du ballon, ou ballon jamais vraiment maîtrisé'],
-  ['cons', 'En construction', 'possession installée depuis plus de 5 s'], ['rj', 'Juste après une remise en jeu', 'perte dans les 10 s qui suivent une touche ou un coup franc de l’équipe']];
+  ['cons', 'En construction', 'possession installée depuis plus de 5 s']];
 const LOSS_ROLE = {GK: 'Gardien', CB: 'Défenseur central', FB: 'Latéral', CM: 'Milieu central', WM: 'Milieu excentré', FW: 'Attaquant'};
 // Arrondit des parts (en %) à l'entier en gardant un total de 100 (méthode des plus grands restes)
 function pct100(V) {
@@ -5274,8 +5274,8 @@ function lossList(ms, tid, role, qs) {
       if (tid && (role === 'def' ? tm === tid : tm !== tid)) continue;
       if (qs && !qs.has(quarter(l[1], l[2] / 60))) continue;
       if (lossGkLong(l, R)) continue;
-      const c = lossCat(l); if (c === 'cpa') continue;   // CPA (touche, coup franc, 6 m mal joués) exclus des pertes
-      L.push({m, l, tm, c, pr: lossPress(l), mo: lossMoment(l, c), z: l[5] < 33.3 ? 0 : 1, ch: l[6] > 66.7 ? 'G' : l[6] < 33.3 ? 'D' : 'A', p: l[3], r: R[l[3]] || null, sh: l[13], xg: l[14], g: l[15]}); } }
+      const c = lossCat(l), mo = lossMoment(l, c); if (c === 'cpa' || mo === 'rj') continue;   // CPA (touche, coup franc, 6 m mal joués) et pertes dans les 10 s qui suivent une remise en jeu : exclues
+      L.push({m, l, tm, c, pr: lossPress(l), mo, z: l[5] < 33.3 ? 0 : 1, ch: l[6] > 66.7 ? 'G' : l[6] < 33.3 ? 'D' : 'A', p: l[3], r: R[l[3]] || null, sh: l[13], xg: l[14], g: l[15]}); } }
   return L;
 }
 
@@ -5503,7 +5503,7 @@ function lossOffInner() {
     + `<div class="style-grid" style="grid-template-columns:1fr 1fr"><div>${where}</div><div>${cost}</div></div>`
     + `<h3 class="sty-h">Comment elle perd le ballon</h3><p class="sub" style="margin:0 0 8px">Part de chaque façon de perdre le ballon, comparée aux autres équipes · part de ses pertes dans son camp · rang : 1er = l’équipe qui perd le moins de ballons de cette façon · <b>cliquez sur une ou plusieurs lignes</b> (ou sur la barre) pour filtrer</p><div class="lo-how">${how}</div>`
     + `<div class="style-grid" style="grid-template-columns:1fr 1fr"><div><h3 class="sty-h">Les pertes qui se répètent</h3><p class="sub" style="margin:0 0 6px">Même façon, même poste, même zone — au moins 3 fois</p>${patH}</div><div><h3 class="sty-h">Qui perd le plus de ballons</h3>${plH}</div></div>`
-    + `<p class="note">Pertes dans son camp : passes ratées (hors centres et corners), dépossessions, mauvais contrôles, dribbles ratés, et dégagements perdus juste après un retrait sous pression ; les ballons longs du gardien et les coups de pied arrêtés (touche, coup franc, 6 m) ne sont pas comptés. Sous pression : adversaire à moins de 2 m du passeur (Second Spectrum). Tir derrière : tir adverse dans les 15 secondes.</p>`;
+    + `<p class="note">Pertes dans son camp : passes ratées (hors centres et corners), dépossessions, mauvais contrôles, dribbles ratés, et dégagements perdus juste après un retrait sous pression ; les ballons longs du gardien, les coups de pied arrêtés (touche, coup franc, 6 m) et les pertes dans les 10 s qui suivent une remise en jeu ne sont pas comptés. Sous pression : adversaire à moins de 2 m du passeur (Second Spectrum). Tir derrière : tir adverse dans les 15 secondes.</p>`;
 }
 document.addEventListener('click', e => {
   const t = e.target; if (!LOSSO || !t.closest) return;
