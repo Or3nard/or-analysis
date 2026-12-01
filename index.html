@@ -5534,7 +5534,7 @@ const lnzOf = m => m.lnz && m.lnz.v === LN_VER && m.ev && m.lnz.n === m.ev.passe
 /* ---------- Résumé › L'effectif : points avec et sans chaque joueur ---------- */
 function squadImpact(ms0, tid, mode) {
   const PI = playerInfo(), SR = seasonRoles(), ms = ms0.filter(m => (m.home.id === tid || m.away.id === tid) && m.score && m.players).sort((a, b) => a.j - b.j);
-  const P = {}, get = id => P[id] || (P[id] = {id, mj: 0, tit: 0, min: 0, wPts: 0, wR: [0, 0, 0], gf: 0, ga: 0, J: []});
+  const P = {}, get = id => P[id] || (P[id] = {id, mj: 0, tit: 0, min: 0, wPts: 0, wR: [0, 0, 0], gf: 0, ga: 0, oPts: 0, J: []});
   const resOf = m => { const h = m.home.id === tid, gf = m.score[h ? 0 : 1], ga = m.score[h ? 1 : 0]; return {gf, ga, pts: gf > ga ? 3 : gf === ga ? 1 : 0, r: gf > ga ? 0 : gf === ga ? 1 : 2}; };
   const played = {};   // match -> joueurs qui comptent « avec lui »
   for (const m of ms) {
@@ -5545,8 +5545,11 @@ function squadImpact(ms0, tid, mode) {
     const on = played[m.id] = new Set();
     for (const {id, pl} of Object.values(byNum)) { const tit = String(pl.pos).toUpperCase() !== 'SUB', t0 = tit ? 0 : ent[id]; if (t0 == null) continue;
       const t1 = Math.min(out[id] ?? end, end), o = get(id); o.mj++; if (tit) o.tit++; o.min += Math.max(0, t1 - t0);
-      for (const g of ev.goals || []) { const t = minAbs(m, g.per, g.mi); if (t >= t0 && t <= t1) g.tm === tid ? o.gf++ : o.ga++; }
-      if (mode === 'tit' ? tit : true) { on.add(id); o.wPts += R.pts; o.wR[R.r]++; } o.J.push(`J${m.j} ${tit ? 'titulaire' : 'entré ' + Math.round(t0) + 'e'} · ${R.gf}-${R.ga}`); }
+      // points sur le terrain = résultat au moment où il quitte le terrain (sortie, carton rouge ou fin du match) ; +/- = buts pendant ses minutes
+      let gf = 0, ga = 0, sf = 0, sa = 0; for (const g of ev.goals || []) { const t = minAbs(m, g.per, g.mi); if (t <= t1) g.tm === tid ? sf++ : sa++; if (t >= t0 && t <= t1) g.tm === tid ? gf++ : ga++; }
+      const op = sf > sa ? 3 : sf === sa ? 1 : 0; o.gf += gf; o.ga += ga; o.oPts += op;
+      if (mode === 'tit' ? tit : true) { on.add(id); o.wPts += R.pts; o.wR[R.r]++; }
+      o.J.push(`J${m.j} ${tit ? 'titulaire' : 'entré ' + Math.round(t0) + 'e'}${t1 < end - .5 ? ', sorti ' + Math.round(t1) + 'e' : ''} · score à sa sortie ${sf}-${sa} (${op} pt${op > 1 ? 's' : ''}) · score final ${R.gf}-${R.ga} (${R.pts} pt${R.pts > 1 ? 's' : ''})`); }
   }
   const tot = ms.reduce((a, m) => a + resOf(m).pts, 0);
   const rows = Object.values(P).filter(o => o.mj).map(o => { const nW = o.wR[0] + o.wR[1] + o.wR[2], nS = ms.length - nW, sPts = tot - o.wPts;
@@ -5558,11 +5561,12 @@ function squadImpact(ms0, tid, mode) {
       + `<td data-tip="${esc(r.J.join('\n'))}">${r.mj} <small class="muted">(${r.tit} tit.)</small></td><td>${Math.round(r.min)}'</td>`
       + `<td><b>${pm(r.pmW)}</b><br><small class="muted">${r.nW} m. · ${r.wR[0]}V ${r.wR[1]}N ${r.wR[2]}D · ${r.wPts} pts</small></td>`
       + `<td><b>${pm(r.pmS)}</b><br><small class="muted">${r.nS} m. · ${r.sPts} pts</small></td>`
+      + `<td data-tip="${esc(r.J.join('\n'))}"><b style="color:${cT}">${fmt(r.oPts / r.mj, 2)}</b><br><small class="muted">${r.oPts} pts en ${r.mj} m.</small></td>`
       + `<td class="txt">${d == null ? '<span class="muted">—</span>' : `<span class="sq-d"><span class="sq-d0"></span><i class="${d >= 0 ? 'pos' : 'neg'}" style="${d >= 0 ? 'left:50%' : 'right:50%'};width:${Math.abs(d) / mxD * 50}%"></i></span><b class="${Math.abs(d) < .05 ? '' : d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d), 2)}</b>`}</td>`
       + `<td><b class="${pmn > 0 ? 'pos' : pmn < 0 ? 'neg' : ''}">${pmn > 0 ? '+' : ''}${pmn}</b><br><small class="muted">${r.gf}-${r.ga}</small></td></tr>`; }).join('');
   return {sub: `${ms.length} match(s) · ${tot} points (${fmt(ppm, 2)} par match) · « avec lui » = ${mode === 'tit' ? 'matchs où il était titulaire' : 'matchs où il a joué, même quelques minutes'}`,
-    html: `<div class="tbl-wrap"><table class="sq-t"><tr><th class="txt">Joueur</th><th>Matchs joués</th><th>Minutes</th><th>Points par match avec lui</th><th>Points par match sans lui</th><th class="txt">Écart avec / sans</th><th title="Buts marqués et encaissés par l’équipe pendant qu’il était sur le terrain">+/- sur le terrain</th></tr>${tr}</table></div>`
-      + `<p class="note">Avec lui : points obtenus dans les matchs où il ${mode === 'tit' ? 'était titulaire' : 'a joué'} ; sans lui : dans les autres matchs de l’équipe (absent, sur le banc${mode === 'tit' ? ', ou entré en cours de match' : ''}). +/- : buts de l’équipe moins buts encaissés pendant ses minutes sur le terrain. Lignes en gris clair : moins de 3 matchs avec ou sans lui, écart peu fiable. Survolez « Matchs joués » pour le détail.</p>`};
+    html: `<div class="tbl-wrap"><table class="sq-t"><tr><th class="txt">Joueur</th><th>Matchs joués</th><th>Minutes</th><th>Points par match avec lui</th><th>Points par match sans lui</th><th title="Points que l’équipe aurait pris si le match s’était arrêté au moment où il a quitté le terrain">Points par match sur le terrain</th><th class="txt">Écart avec / sans</th><th title="Buts marqués et encaissés par l’équipe pendant qu’il était sur le terrain">+/- sur le terrain</th></tr>${tr}</table></div>`
+      + `<p class="note">Avec lui : points obtenus dans les matchs où il ${mode === 'tit' ? 'était titulaire' : 'a joué'} ; sans lui : dans les autres matchs de l’équipe (absent, sur le banc${mode === 'tit' ? ', ou entré en cours de match' : ''}). Sur le terrain : pour chaque match joué, les points selon le score au moment où il quitte le terrain (remplacement, carton rouge ou coup de sifflet final) — un joueur remplacé à 1-0 prend 3 points même si l’équipe se fait rejoindre ou perd ensuite. +/- : buts de l’équipe moins buts encaissés pendant ses minutes sur le terrain. Lignes en gris clair : moins de 3 matchs avec ou sans lui, écart peu fiable. Survolez « Matchs joués » pour le détail.</p>`};
 }
 /* ---------- Zones de déséquilibre (Offensif, chapitre 2) : joueurs, zones et actions, filtrés par zone d'arrivée ---------- */
 let DZS = null;
