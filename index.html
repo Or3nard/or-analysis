@@ -187,7 +187,7 @@ main{padding:18px 20px 60px;max-width:1500px;margin:0 auto}
 .vd{white-space:nowrap;margin-left:auto;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px;color:#fff;background:#5a8fd6}.vd.top{background:#2e9e5b}.vd.low{background:#d0453f}
 .syn-read{margin:12px 2px 0;font-size:13px;color:var(--text-2)}
 .ph{padding:16px 18px}.ph-head{display:flex;gap:12px;align-items:center;margin-bottom:12px}.ph-head h2{margin:0;font-size:18px}.ph-head p{margin:2px 0 0;color:var(--text-2);font-size:13px}.ph-verdict{margin-left:auto}
-.ph-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}@media (max-width:900px){.ph-kpis{grid-template-columns:repeat(2,1fr)}}
+.ph-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}@media (max-width:900px){.ph-kpis{grid-template-columns:repeat(2,1fr)}}
 .phk{background:var(--surface-2);border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:4px}.phk>span{font-size:12px;color:var(--text-2)}.phk>span small{color:var(--text-3)}.phk>div{display:flex;align-items:center;gap:8px}.phk>div b{font-size:20px}.phk small{font-size:11px;color:var(--text-3)}.phk .kbar{width:100%;margin:4px 0 2px}
 .ph-vis{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;margin-top:6px}.ph-vis+.ph-vis{margin-top:18px;padding-top:14px;border-top:1px solid var(--grid)}@media (max-width:900px){.ph-vis{grid-template-columns:1fr}}
 .rel-sec{margin-top:10px}.rel-sec h4{font-size:12px;margin:0 0 4px;color:var(--text-2);font-weight:700}.rel-sec h4 small{font-weight:400;color:var(--text-3)}
@@ -1484,7 +1484,7 @@ async function importFiles(list) {
     if (!m) { try { const head = await it.file.slice(0, 400).text(); const wc = +((head.match(/"wallClock": (\d+)/) || [])[1]); m = Object.values(S.matches).find(x => x.periods && x.periods[0] && x.periods[0].wc === wc); } catch (e) {} }
     if (!m || !m.ev) { log(`• ${it.name} : tracking sans match correspondant (importez le dossier complet du match)`); continue; }
     const nC = (m.ev.corners || []).length + (m.ev.fks || []).length;
-    if (m.trk && m.trk.size === it.size && m.trk.v === TRK_VER && m.trk.n === nC && m.spd && m.spd.v === SPD_VER && m.bus && m.bus.v === BU_VER && m.bus.n === ((m.ev && m.ev.bu) || []).length) continue;
+    if (m.trk && m.trk.size === it.size && m.trk.v === TRK_VER && m.trk.n === nC && m.spd && m.spd.v === SPD_VER && m.bus && m.bus.v === BU_VER && m.bus.n === ((m.ev && m.ev.bu) || []).length && m.cel && m.cel.v === CEL_VER && m.cel.n === ((m.ev && m.ev.carries) || []).length) continue;
     try { log(`… ${m.home.name} – ${m.away.name} : lecture du tracking (corners, coups francs, vitesses)`); const n = await procTracking(m, it.file); m.trk.size = it.size; touched.add(m.id); log(`✓ ${m.home.name} – ${m.away.name} : positions sur ${n} corner(s) / coup(s) franc(s)`); }
     catch (e) { console.warn(e); log(`✗ ${it.name} : lecture du tracking impossible`); }
   }
@@ -1497,7 +1497,7 @@ async function importFiles(list) {
 }
 
 /* ---------- Tracking : positions et trajectoire du ballon autour des corners ---------- */
-const TRK_VER = 3, SPD_VER = 3, BU_VER = 2;
+const TRK_VER = 3, SPD_VER = 3, BU_VER = 2, CEL_VER = 1;
 const cornerKey = c => c.per + '|' + Math.round(c.gc * 10);
 async function procTracking(m, file) {
   const C = [...((m.ev && m.ev.corners) || []).map(c => ({...c, _k: 'c', _o: c})), ...((m.ev && m.ev.fks) || []).map(c => ({...c, _k: 'f', _o: c}))];
@@ -1549,8 +1549,19 @@ async function procTracking(m, file) {
       w.N.push(Math.min(N, 5)); w.P.push(D.filter(p => p.xyz && nxD(sgn * p.xyz[0]) < 35).length);
     }
   };
+  // Conduites : adversaires entre le ballon et leur but au départ, et derrière le ballon à l'arrivée = adversaires éliminés
+  // fin de la conduite = image où le ballon est le plus près du point d'arrivée de la conduite (avant l'action suivante)
+  const CRY = (m.ev && m.ev.carries) || [], CPOS = CRY.map(() => [null, null, 1e9]);
+  const CW = CRY.map((c, i) => ({i, c, per: c.per, a: c.fi, b: c.fi1})).filter(w => w.a != null && w.b != null && w.c.x1 > w.c.x0);
+  const celFrame = (per, fi, o) => { for (const w of CW) { if (w.per !== per || fi < w.a || fi > w.b) continue; const c = w.c, pr = m.periods.find(p => p.n === per) || {}, attHome = c.tm === m.home.id, sgn = (attHome === (pr.hap !== false)) ? 1 : -1;
+      const pos = () => { const X = {}; ((attHome ? o.awayPlayers : o.homePlayers) || []).forEach(p => { if (p.playerId && p.xyz) X[p.playerId] = nxD(sgn * p.xyz[0]); }); return X; };
+      if (fi === w.a) { CPOS[w.i][0] = pos(); continue; }
+      if (!o.ball || !o.ball.xyz) continue; const bx = nxD(sgn * o.ball.xyz[0]), by = (WW / 2 - sgn * o.ball.xyz[1]) / WW * 68, d = Math.hypot(bx - c.x1, by - c.y1);
+      if (d < CPOS[w.i][2]) { CPOS[w.i][1] = pos(); CPOS[w.i][2] = d; } } };
+  const inCW = (per, fi) => CW.some(w => w.per === per && fi >= w.a && fi <= w.b && (fi === w.a || fi % 2 === 0));
   const take = line => { const mm = rx.exec(line.slice(0, 100)); if (!mm) return; const per = +mm[1], fi = +mm[2], gc = +mm[3];
     let o = null;
+    if (inCW(per, fi)) { o = JSON.parse(line); celFrame(per, fi, o); }
     if (fi % 2 === 0 && BU.some(w => w.per === per && gc >= w.a && gc <= w.b)) { o = JSON.parse(line); buFrame(per, gc, o); }
     for (const w of W) if (w.per === per && gc >= w.a && gc <= w.b) { o = o || JSON.parse(line); w.fr.push({gc, b: o.ball && o.ball.xyz, h: o.homePlayers, w: o.awayPlayers}); }
     if (fi % 2 === 0 && (per === 1 || per === 2)) spdFrame(per, gc, o || JSON.parse(line)); };
@@ -1560,6 +1571,8 @@ async function procTracking(m, file) {
   { const mode = a => { const c = {}; a.forEach(v => c[v] = (c[v] || 0) + 1); return +Object.entries(c).sort((x, y) => y[1] - x[1] || x[0] - y[0])[0][0]; };
     const med = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
     m.bus = {v: BU_VER, n: BU.length, L: BU.map(w => w.N.length >= 4 ? [mode(w.N), med(w.P)] : null)}; }
+  m.cel = {v: CEL_VER, n: CRY.length, L: CRY.map((c, i) => { const [A, B, dB] = CPOS[i]; if (!A || !B || dB > 4) return null;
+    return Object.keys(A).filter(pid => A[pid] > c.x0 + .5 && B[pid] != null && B[pid] < c.x1 - .5).length; })};
   const L = m.L, Wd = m.W, nx = x => r1((x + L / 2) / L * 105), ny = y => r1((Wd / 2 - y) / Wd * 68);
   let n = 0;
   for (const w of W) {
@@ -1635,7 +1648,7 @@ function baseFromMeta(meta, md) {
 }
 
 /* ---------- Insight : événements Opta + marquages tracking ---------- */
-const EV_VER = 21; // version du traitement des événements (à incrémenter si procInsight change)
+const EV_VER = 22; // version du traitement des événements (à incrémenter si procInsight change)
 const OPTA_KEEP = new Set([1, 3, 4, 7, 8, 10, 11, 12, 17, 41, 44, 45, 49, 50, 52, 53, 59, 61, 74]);
 function procInsight(m, rows) {
   const L = m.L, W = m.W;
@@ -1647,10 +1660,10 @@ function procInsight(m, rows) {
   const ev = {passes: [], shots: [], goals: [], carries: [], poss: [], recs: [], corners: [], opta: [], subs: []};
   const shotMk = {}, shotMkList = [], optaRaw = [];
 
-  const mkById = {}, possRaw = [], shotByOid = {};
+  const mkById = {}, possRaw = [], shotByOid = {}, MKF = [];
   for (const r of rows) {
     const k = r['2sMarking'];
-    if (k && k.id && (k.markingType === 'pass' || k.markingType === 'carry' || k.markingType === 'reception' || k.markingType === 'shot')) mkById[k.id] = k;
+    if (k && k.id && (k.markingType === 'pass' || k.markingType === 'carry' || k.markingType === 'reception' || k.markingType === 'shot')) { mkById[k.id] = k; if (k.frameIdx != null) MKF.push([k.period, k.frameIdx]); }
     if (k) {
       const clock = k.gameClock ?? k.startClock ?? 0;
       const q = quarter(k.period, clock / 60);
@@ -1667,7 +1680,7 @@ function procInsight(m, rows) {
           ev.recs.push({p: k.playerId, tm: k.attTeamId, q, i: k.isInterception ? 1 : 0}); break;
         case 'carry':
           if (!k.startLoc || !k.endLoc) break;
-          ev.carries.push({p: k.playerId, tm: k.attTeamId, q, d: k.distance || 0, x0: nx(k.startLoc[0]), x1: nx(k.endLoc[0]), y0: ny(k.startLoc[1]), y1: ny(k.endLoc[1]), per: k.period, mi: Math.round(clock / 0.6) / 100}); break;
+          ev.carries.push({p: k.playerId, tm: k.attTeamId, q, d: k.distance || 0, x0: nx(k.startLoc[0]), x1: nx(k.endLoc[0]), y0: ny(k.startLoc[1]), y1: ny(k.endLoc[1]), per: k.period, mi: Math.round(clock / 0.6) / 100, fi: k.frameIdx ?? null}); break;
         case 'possession': {
           const po = {tm: k.teamId, q, dur: Math.max(0, (k.endClock ?? 0) - (k.startClock ?? 0)), xg: k.teamXg || 0,
             st: k.startType || 'autre', vp: k.verticalPassing || 0, vc: k.verticalCarrying || 0, ct: k.isContested ? 1 : 0, _s: k.startClock, _e: k.endClock, _per: k.period};
@@ -1742,6 +1755,10 @@ function procInsight(m, rows) {
       lossRaw.push({tm, per: pm.per, t: minIn * 60, p: pid, k, x: o.x, y: o.y, ex: e.ex, ey: e.ey, oid: o.id});
     }
   }
+  // fin de chaque conduite = image de l'action suivante (passe, réception, tir ou conduite), 10 s au plus
+  { const byP = {}; MKF.forEach(([pe, fi]) => (byP[pe] || (byP[pe] = [])).push(fi)); Object.values(byP).forEach(a => a.sort((x, y) => x - y));
+    for (const c of ev.carries) { if (c.fi == null) continue; const a = byP[c.per] || []; let lo = 0, hi = a.length; while (lo < hi) { const md = (lo + hi) >> 1; if (a[md] <= c.fi) lo = md + 1; else hi = md; }
+      c.fi1 = Math.min(lo < a.length ? a[lo] : c.fi + 250, c.fi + 250); } }
   // Passes clés & passes décisives
   for (const s of ev.shots) {
     if (s.rel != null) { const pe = passByEid[s.tm + '|' + s.rel]; if (pe) { pe.kp = 1; if (s.g) { pe.as = 1; s._a = pe.p; } } }
@@ -2161,7 +2178,7 @@ function refreshFilters() {
    Agrégations
    ===================================================================== */
 const TAC_FIELDS = ['mp', 'secs', 'gf', 'ga', 'xg', 'xga', 'xgot', 'xgota', 'gfot', 'sh', 'sha', 'sot', 'pass', 'passOk', 'xpass', 'npr', 'lb', 'byp', 'prog', 'f3', 'box', 'kp', 'ast',
-  'cross', 'crossOk', 'carry', 'carryD', 'carryProg', 'rec', 'intc', 'possN', 'possT', 'possTot', 'possXg', 'vp', 'vc', 'tk', 'tkW', 'int', 'recov', 'clr',
+  'cross', 'crossOk', 'carry', 'carryD', 'carryProg', 'carryElN', 'carryElP', 'celM', 'rec', 'intc', 'possN', 'possT', 'possTot', 'possXg', 'vp', 'vc', 'tk', 'tkW', 'int', 'recov', 'clr',
   'aer', 'aerW', 'foul', 'fouled', 'drb', 'drbOk', 'lost', 'yc', 'rc', 'saves', 'blk', 'opp60', 'defAct', 'corners',
   'recovH', 'shCtr', 'xgCtr', 'shCpa', 'xgCpa', 'gfCpa', 'gaCpa', 'shaCpa', 'xgaCpa', 'pen', 'penG', 'cpaPoss', 'cpaXgP', 'cpaXgaP', 'cornD', 'cornAtt', 'cornShort', 'cornIn', 'cornOut', 'mV2',
   'gd', 'gdW', 'lbA', 'f3A', 'boxA', 'progA', 'passA', 'own60', 'defActA', 'lostLow', 'bpass', 'bpassOk', 'blong', 'blongOk', 'bout', 'carryF3', 'possD', 'possD2', 'possD3', 'recX', 'recN', 'e30A', 'e30C', 'e30Sh', 'e30Xg', 'pzN', 'pzP', 'pzHN', 'pzHP', 'pzT', 'pzHKo', 'pzB', 'pzPOk', 'lsN', 'lsL', 'lsP', 'lsPK', 'lsSh', 'lsXg', 'lsG', 'lfN', 'lfL', 'lfP', 'lfPK', 'lfSh', 'lfXg', 'lfG', 'xg_pl', 'xg_tr', 'xg_di', 'xg_sp', 'xga_pl', 'xga_tr', 'xga_di', 'xga_sp', 'gSA_pl', 'gSA_tr', 'gSA_di', 'gSA_sp', 'gSA_pen', 'gSA_nc', 'gSA_og', 'xSA_pl', 'xSA_tr', 'xSA_di', 'xSA_sp', 'xSA_pen', 'xSA_nc', 'gS_pl', 'gS_tr', 'gS_di', 'gS_sp', 'gS_pen', 'gS_nc', 'gS_og', 'xS_pl', 'xS_tr', 'xS_di', 'xS_sp', 'xS_pen', 'xS_nc', 'clN', 'clOld', 'clApx', 'n_pl', 'n_tr', 'n_di', 'n_sp', 'npSum', 'npN', 'chal', 'aerD', 'aerDW', 'crO', 'crOk', 'crSh', 'crA', 'crAok', 'crASh'];
@@ -2239,8 +2256,11 @@ function aggTacticalRaw(ms, qsOverride) {
         if (prog) o.prog++; if (f3) o.f3++; if (box) o.box++;
       }
     }
-    for (const e of E.carries) { if (!ok(e)) continue;
+    const CE = m.cel && m.cel.v === CEL_VER && m.cel.n === E.carries.length && m.cel.L.some(v => v != null) ? m.cel.L : null; let ci = -1;
+    if (CE) { t(H).celM++; t(A).celM++; }
+    for (const e of E.carries) { ci++; if (!ok(e)) continue;
       if (!qs.has(e.q)) continue;
+      if (CE && CE[ci]) for (const o of [t(e.tm), e.p && p(e.p)]) if (o) { o.carryElN++; o.carryElP += CE[ci]; }
       for (const o of [t(e.tm), e.p && p(e.p)]) if (o) { o.carry++; o.carryD += e.d; if (e.x1 - e.x0 >= 10) o.carryProg++; if (e.x0 < 70 && e.x1 >= 70) o.carryF3++; }
       if (e.x0 < 75 && e.x1 >= 75 && e.per) { const d = t(opp(e.tm)), a = e30After(E, e.tm, e.per, e.mi * 60); d.e30A++; d.e30C++; if (a.n) { d.e30Sh++; d.e30Xg += a.xg; } }
     }
@@ -2383,7 +2403,9 @@ const TAC = {
   crShPct: {l: '% centres menant directement à un tir', t: 'ratio', d: 1, f: o => o.crO ? o.crSh / o.crO * 100 : null}, crA: {l: 'Centres concédés', t: 'add'}, crAPct: {l: '% centres adverses trouvés', t: 'ratio', d: 1, f: o => o.crA ? o.crAok / o.crA * 100 : null},
   crASh: {l: 'Centres concédés menant directement à un tir', t: 'add'}, crAShPct: {l: '% centres concédés menant directement à un tir', t: 'ratio', d: 1, f: o => o.crA ? o.crASh / o.crA * 100 : null},
   cross: {l: 'Centres', t: 'add'}, crossPct: {l: '% centres', t: 'ratio', d: 1, f: o => o.cross ? o.crossOk / o.cross * 100 : null},
-  carryProg: {l: 'Conduites prog.', t: 'add', h: 'Conduites gagnant ≥ 10 m'}, carryD: {l: 'Dist. conduite (m)', t: 'add'},
+  carryProg: {l: 'Conduites prog.', t: 'add', h: 'Conduites gagnant ≥ 10 m'},
+  carryEl: {l: 'Conduites qui éliminent / match', t: 'ratio', d: 1, f: o => o.celM ? o.carryElN / o.celM : null, h: 'Conduites vers l’avant qui laissent au moins un adversaire derrière le ballon (tracking)'},
+  carryElP: {l: 'Adversaires éliminés en conduite / match', t: 'ratio', d: 1, f: o => o.celM ? o.carryElP / o.celM : null}, carryD: {l: 'Dist. conduite (m)', t: 'add'},
   drbOk: {l: 'Dribbles réussis', t: 'add'}, drbPct: {l: '% dribbles', t: 'ratio', d: 1, f: o => o.drb ? o.drbOk / o.drb * 100 : null},
   rec: {l: 'Réceptions', t: 'add'},
   recov: {l: 'Récupérations', t: 'add'}, int: {l: 'Interceptions', t: 'add'}, tkW: {l: 'Tacles gagnés', t: 'add'}, tk: {l: 'Tacles', t: 'add'},
@@ -3280,7 +3302,7 @@ function renderTactical() {
     const cnt = v => PMODE ? fmt(v / nM, 1) : fmt(v);
     phaseUI('', [
       [['Possessions de derrière qui atteignent le milieu', 'possD2Pct', 1, '%'], ['Passes réussies dans son tiers', 'bpassPct', 1, '%'], ['Pertes de balle dans son tiers', 'lostLow', -1, 'pm'], ['Sorties de balle réussies', 'bout', 1, 'pm']],
-      [['Passes qui cassent une ligne', 'lb', 1, 'pm'], ['Passes progressives', 'prog', 1, 'pm'], ['Conduites progressives', 'carryProg', 1, 'pm'], ['Entrées dans le dernier tiers', 'f3', 1, 'pm']],
+      [['Passes qui cassent une ligne', 'lb', 1, 'pm'], ['Passes progressives', 'prog', 1, 'pm'], ['Conduites progressives (≥ 10 m)', 'carryProg', 1, 'pm'], ['Conduites qui éliminent', 'carryEl', 1, 'pmx'], ['Entrées dans le dernier tiers', 'f3', 1, 'pm']],
       [['Entrées dans la surface', 'box', 1, 'pm'], ['Tirs', 'sh', 1, 'pm'], ['xG', 'xg', 1, 'pm2'], ['Buts', 'gf', 1, 'pm2']]
     ], ['Construction basse', 'Zones de déséquilibre', '30 derniers mètres'], tmFocus, TN, f, !PMODE, tmFocus && T[tmFocus] ? T[tmFocus].mp : 1);
     // ---- 1. Construction basse
@@ -6007,7 +6029,7 @@ function phaseUI(pre, PH, NAMES, tF, TN, f, TOT, mp) {
   const pill = r => r.rank ? `<em class="rk ${r.q}">${ordFr(r.rank)}</em>` : '';
   const verdict = L => { const q = L.filter(r => r.rank).map(r => 1 - (r.rank - 1) / Math.max(1, r.n - 1)); if (!q.length) return null; const m = mean(q); return m >= .67 ? ['top', 'Point fort'] : m <= .33 ? ['low', 'À améliorer'] : ['mid', 'Dans la moyenne']; };
   const isPm = r => r.u === 'pm' || r.u === 'pm2', tot = r => TOT && tF && isPm(r);
-  const cT = tF ? clubColor(tF) : css('--text-3'), unit = r => isPm(r) ? (tot(r) ? ' <small>au total</small>' : ' <small>/ match</small>') : '';
+  const cT = tF ? clubColor(tF) : css('--text-3'), unit = r => r.u === 'pmx' ? ' <small>/ match</small>' : isPm(r) ? (tot(r) ? ' <small>au total</small>' : ' <small>/ match</small>') : '';
   const shown = r => tot(r) ? (r.v == null ? null : r.v * mp) : (tF ? r.v : r.avg);
   const fmtS = (r, v) => tot(r) ? fmt(v, r.u === 'pm2' ? 2 : 0) : fmtV(r, v);
   const cmp = r => tot(r) ? `soit ${fmtV(r, r.v)} / match · moy. ${fmtV(r, r.avg)} · meilleur ${fmtV(r, r.best)}` : `moy. ${fmtV(r, r.avg)} · meilleur ${fmtV(r, r.best)}`;
@@ -6038,7 +6060,7 @@ function winGridSVG(D) {
 function leagueRanks(f) {
   const lg = CM().filter(m => (f.j0 == null || m.j >= f.j0) && (f.j1 == null || m.j <= f.j1));
   const T = aggTactical(lg, f.qs).T, ids = Object.keys(T).filter(t => T[t].mp);
-  const valOf = (o, k, u) => { const base = k in o ? o[k] : (TAC[k] && TAC[k].f ? TAC[k].f(o) : null); return base == null ? null : String(u).startsWith('pm') ? base / o.mp : base; };
+  const valOf = (o, k, u) => { const base = k in o ? o[k] : (TAC[k] && TAC[k].f ? TAC[k].f(o) : null); return base == null ? null : String(u).startsWith('pm') && u !== 'pmx' ? base / o.mp : base; };
   return {n: ids.length, get(k, dir, u, tid) {
     const vals = ids.map(t => [t, valOf(T[t], k, u)]).filter(x => x[1] != null && isFinite(x[1])).sort((a, b) => dir > 0 ? b[1] - a[1] : a[1] - b[1]);
     const avg = mean(vals.map(x => x[1])), best = vals.length ? vals[0][1] : null, worst = vals.length ? vals[vals.length - 1][1] : null;
