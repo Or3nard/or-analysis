@@ -3306,7 +3306,11 @@ function renderTactical() {
     const cnt = v => PMODE ? fmt(v / nM, 1) : fmt(v);
     phaseUI('', [
       [['Possessions de derrière qui atteignent le milieu', 'possD2Pct', 1, '%'], ['Passes réussies dans son tiers', 'bpassPct', 1, '%'], ['Pertes de balle dans son tiers', 'lostLow', -1, 'pm'], ['Sorties de balle réussies', 'bout', 1, 'pm']],
-      [['Passes qui cassent une ligne', 'lb', 1, 'pm'], ['Passes progressives', 'prog', 1, 'pm'], ['Conduites progressives (≥ 10 m)', 'carryProg', 1, 'pm'], ['Conduites qui éliminent', 'carryEl', 1, 'pmx'], ['Entrées dans le dernier tiers', 'f3', 1, 'pm']],
+      [['Passes qui cassent une ligne', 'lb', 1, 'pm', 'Passe réussie qui franchit la dernière ligne défensive adverse.'],
+       ['Passes progressives', 'prog', 1, 'pm', 'Passe réussie qui fait avancer le ballon d’au moins 10 m et arrive au-delà des 35 premiers mètres.'],
+       ['Conduites progressives (≥ 10 m)', 'carryProg', 1, 'pm', 'Conduite de balle qui fait avancer le ballon d’au moins 10 m vers le but adverse.'],
+       ['Conduites qui éliminent', 'carryEl', 1, 'pmx', 'Conduite vers l’avant qui laisse derrière le ballon au moins un adversaire situé à moins de 7 m de sa trajectoire.'],
+       ['Entrées dans le dernier tiers', 'f3', 1, 'pm', 'Passe réussie qui part d’avant les 70 m et arrive dans le dernier tiers (conduites non comptées).']],
       [['Entrées dans la surface', 'box', 1, 'pm'], ['Tirs', 'sh', 1, 'pm'], ['xG', 'xg', 1, 'pm2'], ['Buts', 'gf', 1, 'pm2']]
     ], ['Construction basse', 'Zones de déséquilibre', '30 derniers mètres'], tmFocus, TN, f, !PMODE, tmFocus && T[tmFocus] ? T[tmFocus].mp : 1);
     // ---- 1. Construction basse
@@ -6028,7 +6032,7 @@ function topList(L, lab, sub) {
 // Synthèse + chiffres de chaque phase (bandeau « En résumé » et en-têtes des blocs)
 function phaseUI(pre, PH, NAMES, tF, TN, f, TOT, mp) {
   const LG = leagueRanks(f); mp = mp || 1;
-  const res = PH.map(M => M.map(([l, k, dir, u]) => ({l, k, dir, u, ...LG.get(k, dir, u, tF)})));
+  const res = PH.map(M => M.map(([l, k, dir, u, help]) => ({l, k, dir, u, help, ...LG.get(k, dir, u, tF)})));
   const fmtV = (r, v) => v == null ? '—' : r.u === '%' ? fmt(v, 1) + ' %' : r.u === 'm' ? fmt(v, 1) + ' m' : (r.u === 'pm2' || r.u === 'r2') ? fmt(v, 2) : fmt(v, 1);
   const pill = r => r.rank ? `<em class="rk ${r.q}">${ordFr(r.rank)}</em>` : '';
   const verdict = L => { const q = L.filter(r => r.rank).map(r => 1 - (r.rank - 1) / Math.max(1, r.n - 1)); if (!q.length) return null; const m = mean(q); return m >= .67 ? ['top', 'Point fort'] : m <= .33 ? ['low', 'À améliorer'] : ['mid', 'Dans la moyenne']; };
@@ -6044,7 +6048,7 @@ function phaseUI(pre, PH, NAMES, tF, TN, f, TOT, mp) {
   else $('#' + pre + 'synRead').innerHTML = '';
   res.forEach((L, i) => {
     const v = tF ? verdict(L) : null; $('#' + pre + 'phV' + (i + 1)).innerHTML = v ? `<span class="vd ${v[0]}">${v[1]}</span>` : '';
-    $('#' + pre + 'phK' + (i + 1)).innerHTML = L.map(r => `<div class="phk"><span>${esc(r.l)}${unit(r)}</span><div><b style="color:${tF ? cT : 'var(--text)'}">${fmtS(r, shown(r))}</b>${tF ? pill(r) : ''}</div>${tF ? `<span class="kbar"><i class="avg" style="left:${r.pAvg}%"></i><b style="left:${r.pV}%;background:${cT}"></b></span><small>${cmp(r)}</small>` : `<small>meilleur ${fmtV(r, r.best)}</small>`}</div>`).join('');
+    $('#' + pre + 'phK' + (i + 1)).innerHTML = L.map(r => `<div class="phk"><span>${esc(r.l)}${unit(r)}</span><div><b style="color:${tF ? cT : 'var(--text)'}">${fmtS(r, shown(r))}</b>${tF ? pill(r) : ''}</div>${tF ? `<span class="kbar"><i class="avg" style="left:${r.pAvg}%"></i><b style="left:${r.pV}%;background:${cT}"></b></span><small>${cmp(r)}</small>` : `<small>meilleur ${fmtV(r, r.best)}</small>`}${r.help ? `<small class="phk-h">${esc(r.help)}</small>` : ''}</div>`).join('');
   });
 }
 // Terrain en zones colorées selon le % de duels gagnés
