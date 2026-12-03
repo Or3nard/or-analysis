@@ -1681,7 +1681,7 @@ function baseFromMeta(meta, md) {
 }
 
 /* ---------- Insight : événements Opta + marquages tracking ---------- */
-const EV_VER = 23; // version du traitement des événements (à incrémenter si procInsight change)
+const EV_VER = 24; // version du traitement des événements (à incrémenter si procInsight change)
 const OPTA_KEEP = new Set([1, 3, 4, 7, 8, 10, 11, 12, 17, 41, 44, 45, 49, 50, 52, 53, 59, 61, 74]);
 function procInsight(m, rows) {
   const L = m.L, W = m.W;
@@ -1740,7 +1740,10 @@ function procInsight(m, rows) {
   const setup = {};
   const subs = [];
   const D1 = (m.periods.find(p => p.n === 1) || {dur: 2820}).dur;
-  const airOf = {}, boxOf = {}; for (const k of Object.values(mkById)) if (k.markingType === 'pass' && k.optaId) { if (k.air != null) airOf[k.optaId] = k.air; if (Array.isArray(k.attInBox)) boxOf[k.optaId] = [k.attInBox.length, (k.defInBox || []).length]; }
+  // joueurs dans la surface au moment de la passe : défenseurs SANS le gardien (gardiens = poste GK de la feuille de match + gardiens entrés en jeu)
+  const GKS = new Set(Object.entries(m.players).filter(([, p]) => String(p.pos).toUpperCase() === 'GK').map(([id]) => id));
+  for (const o of optaRaw) if (o.typeId === 19 && (o.qualifier || []).some(q => q.qualifierId === 44 && q.value === 'Goalkeeper') && optaToSsi[o.playerId]) GKS.add(optaToSsi[o.playerId]);
+  const airOf = {}, boxOf = {}; for (const k of Object.values(mkById)) if (k.markingType === 'pass' && k.optaId) { if (k.air != null) airOf[k.optaId] = k.air; if (Array.isArray(k.attInBox)) boxOf[k.optaId] = [new Set([...k.attInBox, ...(k.attInGkBox || [])]).size, [...new Set([...(k.defInBox || []), ...(k.defInGkBox || [])])].filter(id => !GKS.has(id)).length]; }
   for (const o of optaRaw) {
     const tm = teamOf[o.contestantId];
     if (!tm) continue;
@@ -6360,22 +6363,23 @@ function crossBoxHTML(L, D) {
   const B = [['0 ou 1', e => e.aib <= 1, 1], ['2', e => e.aib === 2, 2], ['3', e => e.aib === 3, 3], ['4 ou plus', e => e.aib >= 4, 4]];
   const pc = (a, b) => b ? Math.round(a / b * 100) : 0, R = B.map(([l, fn, na]) => { const X = A.filter(fn), n = X.length;
     return {l, na, n, d: n ? X.reduce((s, e) => s + e.dib, 0) / n : 0, ok: pc(X.filter(e => e.c).length, n), sh: X.filter(e => e.sh).length, shp: pc(X.filter(e => e.sh).length, n), g: X.filter(e => e.g).length}; });
+  const shareN = pct100(R.map(r => r.n)); R.forEach((r, i) => r.sp = shareN[i]);
   const mxN = Math.max(1, ...R.map(r => r.n)), mxS = Math.max(1, ...R.map(r => r.shp)), best = R.filter(r => r.n >= 5 && r.shp > 0).sort((a, b) => b.shp - a.shp)[0];
   // petits bonshommes : attaquants (couleur) et défenseurs (gris) présents en moyenne dans la surface
   const men = (n, cls) => Array.from({length: Math.min(9, Math.round(n))}, () => `<i class="${cls}"></i>`).join('');
   const rows = R.map(r => `<div class="cbx-r${best && r === best ? ' best' : ''}"${r.n ? '' : ' style="opacity:.45"'}>`
-    + `<div class="cbx-l"><b>${r.l} ${D ? 'attaquant' + (r.na > 1 ? 's' : '') + ' adverse' + (r.na > 1 ? 's' : '') : 'attaquant' + (r.na > 1 ? 's' : '')}</b><span class="cbx-men">${men(r.na === 4 ? 4 : r.na, 'a')}<em>vs</em>${men(r.d, 'd')}</span><small>${fmt(r.d, 1)} défenseurs en moyenne</small></div>`
-    + `<div class="cbx-c"><span class="cbx-bar"><i style="width:${r.n / mxN * 100}%"></i></span><b>${r.n}</b> <small>centres · ${pc(r.n, A.length)} %</small></div>`
+    + `<div class="cbx-l"><b>${r.l} ${D ? 'attaquant' + (r.na > 1 ? 's' : '') + ' adverse' + (r.na > 1 ? 's' : '') : 'attaquant' + (r.na > 1 ? 's' : '')}</b><span class="cbx-men">${men(r.na === 4 ? 4 : r.na, 'a')}<em>vs</em>${men(r.d, 'd')}</span><small>${fmt(r.d, 1)} défenseurs de champ en moyenne</small></div>`
+    + `<div class="cbx-c"><span class="cbx-bar"><i style="width:${r.n / mxN * 100}%"></i></span><b>${r.n}</b> <small>centres · ${r.sp} %</small></div>`
     + `<div class="cbx-c"><b>${r.n ? r.ok + ' %' : '—'}</b> <small>trouvent un partenaire</small></div>`
     + `<div class="cbx-c"><span class="cbx-bar sh"><i style="width:${r.shp / mxS * 100}%"></i></span><b>${r.n ? r.shp + ' %' : '—'}</b> <small>finissent en tir${r.sh ? ` (${r.sh})` : ''}</small></div>`
     + `<div class="cbx-g">${r.g ? `<b>${r.g}</b> <small>but${r.g > 1 ? 's' : ''}</small>` : '<small class="muted">0 but</small>'}</div></div>`).join('');
   const lead = best ? `<p class="cbx-lead">${D ? 'Les centres adverses sont les plus dangereux' : 'Ses centres sont les plus dangereux'} avec <b>${best.l} ${D ? 'attaquant' + (best.na > 1 ? 's adverses' : ' adverse') : 'attaquant' + (best.na > 1 ? 's' : '')}</b> dans la surface : <b>${best.shp} %</b> finissent en tir (sur ${best.n} centres).</p>` : '';
-  return `<h3 class="sty-h">Joueurs dans la surface au moment du centre</h3><p class="sub" style="margin:0 0 6px">${A.length} centre${A.length > 1 ? 's' : ''}${A.length < L.length ? ` (sur ${L.length})` : ''} · suit les zones choisies · défenseurs gardien compris</p>`
-    + `<div class="ph-kpis cr-box"><div class="phk"><span>${att} dans la surface <small>/ centre</small></span><div><b>${avg('aib')}</b></div></div><div class="phk"><span>${def} dans la surface <small>/ centre</small></span><div><b>${avg('dib')}</b></div></div>`
+  return `<h3 class="sty-h">Joueurs dans la surface au moment du centre</h3><p class="sub" style="margin:0 0 6px">${A.length} centre${A.length > 1 ? 's' : ''} dans le jeu${A.length < L.length ? ` (sur ${L.length})` : ''} — corners, coups francs et centres joués dans les 15 s qui suivent exclus · suit les zones choisies · défenseurs de champ, sans le gardien</p>`
+    + `<div class="ph-kpis cr-box"><div class="phk"><span>${att} dans la surface <small>/ centre</small></span><div><b>${avg('aib')}</b></div></div><div class="phk"><span>${def} de champ dans la surface <small>/ centre, sans le gardien</small></span><div><b>${avg('dib')}</b></div></div>`
     + `<div class="phk"><span>Centres avec 3 ${D ? 'attaquants adverses' : 'attaquants'} ou plus</span><div><b>${Math.round(A.filter(e => e.aib >= 3).length / A.length * 100)} %</b></div></div>`
-    + `<div class="phk"><span>Centres en infériorité numérique ${D ? 'adverse' : ''}</span><div><b>${Math.round(A.filter(e => e.aib < e.dib - 1).length / A.length * 100)} %</b></div><small>moins d’attaquants que de défenseurs de champ</small></div></div>`
+    + `<div class="phk"><span>Centres en infériorité numérique ${D ? 'adverse' : ''}</span><div><b>${Math.round(A.filter(e => e.aib < e.dib).length / A.length * 100)} %</b></div><small>moins d’attaquants que de défenseurs de champ</small></div></div>`
     + lead + `<div class="cbx">${rows}</div>`
-    + `<p class="note"><span class="cbx-men"><i class="a"></i></span> attaquant${D ? ' adverse' : ''} · <span class="cbx-men"><i class="d"></i></span> défenseur${D ? ' de l’équipe' : ' adverse'} (moyenne, gardien compris) · « trouvent un partenaire » = le centre arrive à un coéquipier · « finissent en tir » = tir directement sur le centre · ligne encadrée = la situation qui finit le plus souvent en tir (au moins 5 centres).</p>`;
+    + `<p class="note"><span class="cbx-men"><i class="a"></i></span> attaquant${D ? ' adverse' : ''} · <span class="cbx-men"><i class="d"></i></span> défenseur de champ${D ? ' de l’équipe' : ' adverse'} (moyenne, sans le gardien) · « trouvent un partenaire » = le centre arrive à un coéquipier · « finissent en tir » = tir directement sur le centre · ligne encadrée = la situation qui finit le plus souvent en tir (au moins 5 centres).</p>`;
 }
 
 // Zones d'arrivée des centres (même repère que le départ : but adverse à droite, gauche en haut)
@@ -6442,7 +6446,7 @@ function crossList(ms, qs, keep) {
       if (e.t !== 1 || !e.cr || SPC.has(e) || !qs.has(e.q) || !keep(e, m)) continue;
       const S = e.kp ? (shK[e.tm + '|' + e.per] || []).filter(s => s.mi >= e.mi && s.mi - e.mi <= 10 / 60).slice(0, 1) : [];
       out.push({x0: r1(e.x * 1.05), y0: r1((100 - e.y) * .68), x1: e.ex != null ? r1(e.ex * 1.05) : null, y1: e.ex != null ? r1((100 - e.ey) * .68) : null, c: e.o ? 1 : 0, p: e.p, tm: e.tm,
-        sh: e.kp ? 1 : 0, g: e.as ? 1 : 0, xg: S.length ? S[0].xg || 0 : 0, air: e.air, aib: e.aib, dib: e.dib, j: m.j});
+        sh: e.kp ? 1 : 0, g: e.as ? 1 : 0, xg: S.length ? S[0].xg || 0 : 0, air: e.air, aib: e.aib, dib: e.dib == null ? null : (m.ev.v >= 24 ? e.dib : Math.max(0, e.dib - 1)), j: m.j});
     }
   }
   return out;
