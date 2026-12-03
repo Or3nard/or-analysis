@@ -5275,7 +5275,7 @@ function e30Right(st) {
     + `<p class="sub" style="margin:6px 0 10px">Chaque zone : ${cfg.share}</p>`
     + `<div class="style-grid" style="grid-template-columns:1fr 1fr"><div><h3 class="sty-h">${cfg.howH}</h3><p class="sub" style="margin:0 0 6px"><b>Cliquez sur une ou plusieurs façons d’entrer</b> pour filtrer les terrains et les flèches</p><div class="e30-how">${howR}</div>`
     + (bestH ? `<h3 class="sty-h">${cfg.bestH}</h3><p class="sub" style="margin:0 0 6px">Façons d’entrer (au moins 5 fois) qui finissent le plus souvent par un tir dans les 10 s</p>${bestH}` : '')
-    + `</div><div><h3 class="sty-h">Départ et arrivée des entrées</h3><div class="e30-tools">${e30ShotBtn(st)}</div>${L.length ? e30Arrows(st, L) : '<p class="rnote">Aucune entrée avec ces filtres.</p>'}</div></div>`;
+    + `</div><div><h3 class="sty-h">Départ et arrivée des entrées</h3><div class="e30-tools">${e30ShotBtn(st)}</div>${L.length ? `<div class="${cfg.line === 'box' ? 'e30-boxz' : ''}">${e30Arrows(st, L)}</div>` : '<p class="rnote">Aucune entrée avec ces filtres.</p>'}</div></div>`;
 }
 document.addEventListener('click', e => {
   const t = e.target.closest && e.target, root = t && t.closest('[data-e30i]'); if (!root) return; const st = E30S[root.dataset.e30i]; if (!st) return;
