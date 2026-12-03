@@ -3423,8 +3423,9 @@ function renderTactical() {
       const ok = CR.filter(e => e.c).length, sh = CR.filter(e => e.sh).length;
       $('#crSub').textContent = `${cnt(CR.length)} centres${PMODE ? ' par match' : ''} · ${CR.length ? Math.round(ok / CR.length * 100) : 0} % trouvés · ${cnt(sh)} menant directement à un tir · sens d’attaque →`;
       crossBlock('off', CR, cc, PI, TN, 'crGrid', 'crMap', 'crEnd'); }
-    $('#shTypeSub').textContent = 'Nombre de tirs, buts et xG selon la situation';
-    $('#shTypes').innerHTML = `<table class="gkz"><tr><th class="txt">Situation</th><th>Tirs</th><th>Buts</th><th>xG</th><th>xG / tir</th></tr>${stv.map(x => `<tr><td class="txt">${x.l}</td><td>${cnt(x.n)}</td><td>${x.g}</td><td>${fmt(x.xg, 2)}</td><td>${x.n ? fmt(x.xg / x.n, 2) : '—'}</td></tr>`).join('')}</table>`;
+    $('#shTypeSub').textContent = `Tirs, buts et xG selon la situation${PMODE ? ', par match (survolez pour le total)' : ', au total'}`;
+    { const u = PMODE ? ' <small class="muted">/ match</small>' : '', xv = v => fmt(PMODE ? v / nM : v, 2);
+      $('#shTypes').innerHTML = `<table class="gkz"><tr><th class="txt">Situation</th><th>Tirs${u}</th><th>Buts${u}</th><th>xG${u}</th><th>xG / tir</th></tr>${stv.map(x => `<tr><td class="txt">${x.l}</td><td>${cnt(x.n)}</td><td title="${x.g} au total">${cnt(x.g)}</td><td title="${fmt(x.xg, 2)} au total">${xv(x.xg)}</td><td>${x.n ? fmt(x.xg / x.n, 2) : '—'}</td></tr>`).join('')}</table>`; }
     // ---- Détails (uniquement si la section est ouverte)
     if ($('#offDet').open) {
       const STL = {interception: 'Interception', throw_in: 'Touche', tackle: 'Tacle', free_kick: 'Coup franc', goal_kick: 'Six mètres', corner_kick: 'Corner', shot_recovered: 'Tir récupéré (gardien/rebond)', kick_off: "Coup d'envoi", recovery: 'Récupération', penalty: 'Penalty', drop_ball: 'Balle à terre'};
@@ -3475,7 +3476,8 @@ function renderTactical() {
       $('#shotMapAg').innerHTML = shotMapColored(sa, PI, TN, '#d0453f'); { const lg = $('#shotMapAg').parentElement.querySelector('.shleg'); if (lg) lg.style.setProperty('--s1', '#d0453f'); }
       const c = cageSVG(sa, '#d0453f'); $('#cageAg').innerHTML = c.svg; $('#cageAgSub').textContent = c.sub;
       const STY = [['Jeu placé', x => !x.pat || x.pat === 'jeu'], ['Contre-attaque', x => x.pat === 'ctr'], ['Coup de pied arrêté', x => ['cor', 'cfd', 'cfi', 'tou'].includes(x.pat)], ['Penalty', x => x.pat === 'pen' || x.pen]];
-      $('#shATypes').innerHTML = `<table class="gkz"><tr><th class="txt">Situation</th><th>Tirs</th><th>Buts</th><th>xG</th><th>xG / tir</th></tr>${STY.map(([l, fn]) => { const L = sa.filter(fn), xg = L.reduce((a, x) => a + x.xg, 0); return `<tr><td class="txt">${l}</td><td>${cnt(L.length)}</td><td>${L.filter(x => x.g).length}</td><td>${fmt(xg, 2)}</td><td>${L.length ? fmt(xg / L.length, 2) : '—'}</td></tr>`; }).join('')}</table>`;
+      { const nMd = PMODE ? nM : 1, u = PMODE ? ' <small class="muted">/ match</small>' : '';
+        $('#shATypes').innerHTML = `<table class="gkz"><tr><th class="txt">Situation</th><th>Tirs${u}</th><th>Buts${u}</th><th>xG${u}</th><th>xG / tir</th></tr>${STY.map(([l, fn]) => { const L = sa.filter(fn), xg = L.reduce((a, x) => a + x.xg, 0), g = L.filter(x => x.g).length; return `<tr><td class="txt">${l}</td><td>${cnt(L.length)}</td><td title="${g} au total">${cnt(g)}</td><td title="${fmt(xg, 2)} au total">${fmt(xg / nMd, 2)}</td><td>${L.length ? fmt(xg / L.length, 2) : '—'}</td></tr>`; }).join('')}</table>`; }
     }
     // 3 bis. Centres concédés
     if (!tid) { $('#dcrK').innerHTML = kpiRowHTML([['Centres concédés', 'crA', -1, 'pm'], ['Centres adverses trouvés', 'crAPct', -1, '%'], ['Centres concédés menant directement à un tir', 'crASh', -1, 'pm'], ['Part menant à un tir', 'crAShPct', -1, '%']], f, null, false, 1);
