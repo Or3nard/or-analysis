@@ -611,7 +611,7 @@ input.j{width:64px}
             <div><h3 class="shtm-h">Type de tirs <span class="shtm"><button data-shtm="pm">Par match</button><button data-shtm="tot">Total</button></span></h3><p class="sub" id="shTypeSub"></p><div id="shTypes"></div></div>
           </div>
           <div class="cr-blk"><h3 class="cr-h">Comment l’équipe entre dans la surface</h3><div id="boxVis"></div></div>
-          <div class="cr-blk"><h3 class="cr-h">Les centres <span class="muted">— dans le jeu, hors coups de pied arrêtés</span></h3><div class="ph-kpis" id="crK"></div>
+          <div class="cr-blk"><h3 class="cr-h">Les centres <span class="muted">— dans le jeu, hors coups de pied arrêtés et touches</span></h3><div class="ph-kpis" id="crK"></div>
             <div class="ph-vis">
               <div><h3>D’où partent les centres</h3><p class="sub" id="crSub"></p><div id="crGrid" data-crgrid="off"></div><div id="crMap" hidden></div></div>
               <div><h3>Où arrivent les centres</h3><p class="sub" id="crEndSub"></p><div id="crEnd" data-crarr="off"></div></div>
@@ -706,7 +706,7 @@ input.j{width:64px}
             <div><h3>Où arrivent les tirs concédés</h3><p class="sub" id="cageAgSub"></p><div id="cageAg" class="cage-wrap"></div>
               <h3 class="shtm-h" style="margin-top:14px">Type de tirs concédés <span class="shtm"><button data-shtm="pm">Par match</button><button data-shtm="tot">Total</button></span></h3><div id="shATypes"></div></div>
           </div>
-          <div class="cr-blk"><h3 class="cr-h">Les centres concédés <span class="muted">— dans le jeu, hors coups de pied arrêtés</span></h3><div class="ph-kpis" id="dcrK"></div>
+          <div class="cr-blk"><h3 class="cr-h">Les centres concédés <span class="muted">— dans le jeu, hors coups de pied arrêtés et touches</span></h3><div class="ph-kpis" id="dcrK"></div>
             <div class="ph-vis">
               <div><h3>D’où l’adversaire centre</h3><p class="sub" id="dcrSub"></p><div id="dcrGrid" data-crgrid="def"></div><div id="dcrMap" hidden></div></div>
               <div><h3>Où arrivent les centres adverses</h3><p class="sub" id="dcrEndSub"></p><div id="dcrEnd" data-crarr="def"></div></div>
@@ -1681,7 +1681,7 @@ function baseFromMeta(meta, md) {
 }
 
 /* ---------- Insight : événements Opta + marquages tracking ---------- */
-const EV_VER = 24; // version du traitement des événements (à incrémenter si procInsight change)
+const EV_VER = 25; // version du traitement des événements (à incrémenter si procInsight change)
 const OPTA_KEEP = new Set([1, 3, 4, 7, 8, 10, 11, 12, 17, 41, 44, 45, 49, 50, 52, 53, 59, 61, 74]);
 function procInsight(m, rows) {
   const L = m.L, W = m.W;
@@ -1777,7 +1777,7 @@ function procInsight(m, rows) {
     if (!OPTA_KEEP.has(o.typeId)) continue;
     const e = {t: o.typeId, o: o.outcome, p: pid, tm, q, x: o.x, y: o.y, per: pm.per, mi: pm.mi};
     if (o.typeId === 1) {
-      e.cr = qv[2] !== undefined ? 1 : 0; if (qv[6] !== undefined) e.co = 1;
+      e.cr = qv[2] !== undefined ? 1 : 0; if (qv[6] !== undefined) e.co = 1; if (qv[107] !== undefined) e.ti = 1;   // ti = touche
       if (e.cr) { const k = airOf[o.id]; if (k != null) e.air = k ? 1 : 0; const b = boxOf[o.id]; if (b) { e.aib = b[0]; e.dib = b[1]; } } if (qv[124] !== undefined) e.gk = 1; if (qv[1] !== undefined) e.lg = 1;
       if (qv[140] !== undefined) { e.ex = +qv[140]; e.ey = +qv[141]; }
       passByEid[tm + '|' + o.eventId] = e;
@@ -6374,7 +6374,7 @@ function crossBoxHTML(L, D) {
     + `<div class="cbx-c"><span class="cbx-bar sh"><i style="width:${r.shp / mxS * 100}%"></i></span><b>${r.n ? r.shp + ' %' : '—'}</b> <small>finissent en tir${r.sh ? ` (${r.sh})` : ''}</small></div>`
     + `<div class="cbx-g">${r.g ? `<b>${r.g}</b> <small>but${r.g > 1 ? 's' : ''}</small>` : '<small class="muted">0 but</small>'}</div></div>`).join('');
   const lead = best ? `<p class="cbx-lead">${D ? 'Les centres adverses sont les plus dangereux' : 'Ses centres sont les plus dangereux'} avec <b>${best.l} ${D ? 'attaquant' + (best.na > 1 ? 's adverses' : ' adverse') : 'attaquant' + (best.na > 1 ? 's' : '')}</b> dans la surface : <b>${best.shp} %</b> finissent en tir (sur ${best.n} centres).</p>` : '';
-  return `<h3 class="sty-h">Joueurs dans la surface au moment du centre</h3><p class="sub" style="margin:0 0 6px">${A.length} centre${A.length > 1 ? 's' : ''} dans le jeu${A.length < L.length ? ` (sur ${L.length})` : ''} — corners, coups francs et centres joués dans les 15 s qui suivent exclus · suit les zones choisies · défenseurs de champ, sans le gardien</p>`
+  return `<h3 class="sty-h">Joueurs dans la surface au moment du centre</h3><p class="sub" style="margin:0 0 6px">${A.length} centre${A.length > 1 ? 's' : ''} dans le jeu${A.length < L.length ? ` (sur ${L.length})` : ''} — corners, coups francs, touches (longues touches comprises) et centres joués dans les 15 s qui suivent exclus · suit les zones choisies · défenseurs de champ, sans le gardien</p>`
     + `<div class="ph-kpis cr-box"><div class="phk"><span>${att} dans la surface <small>/ centre</small></span><div><b>${avg('aib')}</b></div></div><div class="phk"><span>${def} de champ dans la surface <small>/ centre, sans le gardien</small></span><div><b>${avg('dib')}</b></div></div>`
     + `<div class="phk"><span>Centres avec 3 ${D ? 'attaquants adverses' : 'attaquants'} ou plus</span><div><b>${Math.round(A.filter(e => e.aib >= 3).length / A.length * 100)} %</b></div></div>`
     + `<div class="phk"><span>Centres en infériorité numérique ${D ? 'adverse' : ''}</span><div><b>${Math.round(A.filter(e => e.aib < e.dib).length / A.length * 100)} %</b></div><small>moins d’attaquants que de défenseurs de champ</small></div></div>`
@@ -6432,7 +6432,7 @@ function aerDefSet(m) {
 function spCrossSet(m) {
   const E = m.ev; if (!E) return new Set(); let S = SP_CR.get(E); if (S) return S; S = new Set();
   const fkK = new Set((E.fks || []).map(c => c.tm + '|' + c.per + '|' + c.x0 + '|' + c.y0));
-  const K = E.opta.filter(e => e.t === 1 && (e.co || fkK.has(e.tm + '|' + e.per + '|' + r1(e.x * 1.05) + '|' + r1((100 - e.y) * .68))));
+  const K = E.opta.filter(e => e.t === 1 && (e.co || e.ti || fkK.has(e.tm + '|' + e.per + '|' + r1(e.x * 1.05) + '|' + r1((100 - e.y) * .68))));
   for (const e of E.opta) if (e.t === 1 && e.cr && (K.includes(e) || K.some(k => k.tm === e.tm && k.per === e.per && e.mi >= k.mi && e.mi - k.mi <= .25))) S.add(e);
   SP_CR.set(E, S); return S;
 }
