@@ -620,20 +620,23 @@ input.j{width:64px}
           </div>
         </div>
         <details class="card c12 det" id="offDet" open>
-          <summary><b>Détails</b> <span class="muted">— début des possessions, menace (xT), classement des joueurs, momentum, </span></summary>
-          <div class="grid" style="margin-top:12px">
-            <div class="card c5">
+          <summary><b>Détails</b> <span class="muted">— menace (xT), classement des joueurs, momentum</span></summary>
+          <div hidden><div class="card-x c5">
               <div class="card-head"><div><h2>Début des possessions</h2><p class="sub">Comment l'équipe démarre ses possessions</p></div></div>
               <div class="chart-box"><canvas id="chPossStart"></canvas></div>
             </div>
+            <div class="card-x c12">
+              <div class="card-head">
+                <div><h2>Statistiques offensives par équipe</h2><p class="sub">Cliquez sur une équipe pour filtrer</p></div>
+                <div class="ctrl"><select id="offTeamMode"><option value="pm">Moyenne par match</option><option value="tot">Total</option></select><button class="btn" data-csv="tblOffTeams">CSV</button></div>
+              </div>
+              <div class="tbl-wrap" id="tblOffTeams"></div>
+            </div>
+<div class="grid" style="margin-top:12px">
             <div class="card c7">
               <div class="card-head"><div><h2>Menace créée (xT) — joueurs</h2><p class="sub" id="xtRankSub"></p></div>
               <div class="ctrl"><select id="xtPlMode"><option value="tot">Total</option><option value="p90">Par 90 min (≥ 90 min)</option></select></div></div>
               <div class="chart-box tall"><canvas id="chXtRank"></canvas></div>
-            </div>
-            <div class="card c5">
-              <div class="card-head"><div><h2>xT créé vs xT concédé</h2><p class="sub">Par match, par équipe</p></div></div>
-              <div class="chart-box tall"><canvas id="chXtTeams"></canvas></div>
             </div>
             <div class="card c7">
               <div class="card-head">
@@ -650,12 +653,6 @@ input.j{width:64px}
               <div class="chart-box mom-sh" id="momOffShBox"><canvas id="chMomOffSh"></canvas></div>
               <p class="note" id="momOffNote"></p>
             </div>
-            <div class="card c12">
-              <div class="card-head">
-                <div><h2>Statistiques offensives par équipe</h2><p class="sub">Cliquez sur une équipe pour filtrer</p></div>
-                <div class="ctrl"><select id="offTeamMode"><option value="pm">Moyenne par match</option><option value="tot">Total</option></select><button class="btn" data-csv="tblOffTeams">CSV</button></div>
-              </div>
-              <div class="tbl-wrap" id="tblOffTeams"></div>
             </div>
           </div>
         </details>
@@ -875,6 +872,10 @@ input.j{width:64px}
           <div class="chart-box tall"><canvas id="chTacQ"></canvas></div>
           <p class="note">Les 6 quarts d'heure sont toujours affichés ; ceux non sélectionnés sont grisés.</p>
         </div>
+        <div class="card c12">
+              <div class="card-head"><div><h2>xT créé vs xT concédé</h2><p class="sub">Par match · toutes les équipes du championnat, triées par xT créé</p></div></div>
+              <div class="chart-box tall"><canvas id="chXtTeams"></canvas></div>
+            </div>
       </div>
       <div class="grid" style="margin-top:14px">
         <div class="card c12">
@@ -3535,6 +3536,7 @@ function renderTactical() {
   }
 
   if (sub === 'cls') {
+    renderXt(ms, TN, PI, P);   // xT créé vs xT concédé, toutes les équipes
     // Vue d'ensemble du championnat (déplacée depuis le Résumé)
     const allQ = f.qs.size === 6, stand = {};
     const stdMs = matchesByBaseFilters(true).filter(m => !f.match || m.id === f.match);
