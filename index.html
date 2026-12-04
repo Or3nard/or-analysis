@@ -570,23 +570,35 @@ input.j{width:64px}
           <div class="syn" id="synCols"></div>
           <p class="syn-read" id="synRead"></p>
         </div>
-        <div class="card c12" id="lossOffCard">
-          <div class="card-head"><div><h2>Pertes de balle dans son camp</h2><p class="sub">Comment l’équipe perd le ballon dans sa moitié de terrain, ce que ça lui coûte et les pertes qui se répètent</p></div></div>
-          <div id="lossOff"></div>
-        </div>
-        <div class="card c12" id="styleCard">
-          <div class="card-head"><div><h2>Style de jeu offensif</h2><p class="sub" id="styleSub"></p></div></div>
+        <div class="card c6">
+              <div class="card-head"><div><h2>Menace créée (xT) — joueurs</h2><p class="sub" id="xtRankSub"></p></div>
+              <div class="ctrl"><select id="xtPlMode"><option value="tot">Total</option><option value="p90">Par 90 min (≥ 90 min)</option></select></div></div>
+              <div class="chart-box tall"><canvas id="chXtRank"></canvas></div>
+            </div>
+            <div class="card c6">
+              <div class="card-head">
+                <div><h2>Classement joueurs offensif</h2><p class="sub" id="offRankSub"></p></div>
+                <div class="ctrl"><select id="offMetric"></select></div>
+              </div>
+              <div class="chart-box tall"><canvas id="chOffRank"></canvas></div>
+            </div>
+            <div class="card c12" id="styleCard">
+          <div class="ph-head"><span class="chap-n">1</span><div><h2>Style de jeu offensif</h2><p class="sub" id="styleSub"></p></div></div>
           <div class="style-grid sty-top"><div id="styleL"></div><div><div class="chart-box" style="height:520px"><canvas id="chStyle"></canvas></div><p class="note">Chaque équipe selon ses deux notes · lignes pointillées = 50 (milieu du championnat) · en haut à droite : construit et accélère ; en bas à droite : construit, peu de transitions ; en haut à gauche : jeu de transition.</p></div></div>
           <div id="styleB"></div>
         </div>
         <div class="card c12 ph" id="ph1">
-          <div class="ph-head"><span class="chap-n">1</span><div><h2>Construction basse</h2><p>Est-ce que l’équipe sort proprement le ballon de derrière ?</p></div><span class="ph-verdict" id="phV1"></span></div>
+          <div class="ph-head"><span class="chap-n">2</span><div><h2>Construction basse</h2><p>Est-ce que l’équipe sort proprement le ballon de derrière ?</p></div><span class="ph-verdict" id="phV1"></span></div>
           <div class="ph-kpis" id="phK1"></div>
           <div class="ph-one"><h3>Où vont les possessions</h3><p class="sub" id="pzSub"></p><div id="pzBody"></div></div>
           <div class="ph-one"><h3>Comment l’équipe relance <label class="lbl chk" style="float:right;font-weight:400"><input type="checkbox" id="bmGk"> Gardien inclus</label></h3><p class="sub" id="relSub"></p><div id="relBars"></div></div>
         </div>
+        <div class="card c12" id="lossOffCard">
+          <div class="ph-head"><span class="chap-n">3</span><div><h2>Comment la presser</h2><p>Où et comment l’équipe perd le ballon dans sa moitié de terrain, ce que ça lui coûte et les pertes qui se répètent</p></div></div>
+          <div id="lossOff"></div>
+        </div>
         <div class="card c12 ph" id="ph2">
-          <div class="ph-head"><span class="chap-n">2</span><div><h2>Zones de déséquilibre</h2><p>Est-ce que l’équipe arrive à casser les lignes et à avancer ?</p></div><span class="ph-verdict" id="phV2"></span></div>
+          <div class="ph-head"><span class="chap-n">4</span><div><h2>Zones de déséquilibre</h2><p>Est-ce que l’équipe arrive à casser les lignes et à avancer ?</p></div><span class="ph-verdict" id="phV2"></span></div>
           <div class="ph-kpis" id="phK2"></div>
           <div class="dz-ty" id="dzTy"></div>
           <div class="ph-one"><h3>Les joueurs qui font progresser le jeu</h3><p class="sub" id="lbTopSub"></p><div id="lbTop"></div></div>
@@ -598,7 +610,7 @@ input.j{width:64px}
           <div class="cr-blk"><h3 class="cr-h">Comment l’équipe entre dans les 30 derniers mètres</h3><div id="e30OffVis"></div></div>
         </div>
         <div class="card c12 ph" id="ph3">
-          <div class="ph-head"><span class="chap-n">3</span><div><h2>30 derniers mètres</h2><p>Est-ce que l’équipe se crée des occasions et les convertit ?</p></div><span class="ph-verdict" id="phV3"></span></div>
+          <div class="ph-head"><span class="chap-n">5</span><div><h2>30 derniers mètres</h2><p>Est-ce que l’équipe se crée des occasions et les convertit ?</p></div><span class="ph-verdict" id="phV3"></span></div>
           <div class="ph-kpis" id="phK3"></div>
           <div class="ph-vis">
             <div><h3>D’où l’équipe tire</h3><p class="sub" id="shotSub"></p><div id="shotMap"></div><div class="legend shleg shf"><span data-sh="g" title="Cliquer pour mettre en avant (plusieurs choix possibles) ; nouveau clic pour retirer"><b class="lgball">⚽</b>But</span><span data-sh="ot" title="Cliquer pour mettre en avant (plusieurs choix possibles) ; nouveau clic pour retirer"><i style="background:color-mix(in srgb, var(--s1) 50%, transparent);border:1px solid var(--s1)"></i>Tir cadré</span><span data-sh="off" title="Cliquer pour mettre en avant (plusieurs choix possibles) ; nouveau clic pour retirer"><i style="border:1.5px solid var(--s1);background:transparent"></i>Non cadré / contré</span><span class="muted">taille = xG · cliquez sur la légende pour filtrer</span></div></div>
@@ -619,9 +631,7 @@ input.j{width:64px}
             <div id="crBox"></div>
           </div>
         </div>
-        <details class="card c12 det" id="offDet" open>
-          <summary><b>Détails</b> <span class="muted">— menace (xT), classement des joueurs, momentum</span></summary>
-          <div hidden><div class="card-x c5">
+        <div hidden><div class="card-x c5">
               <div class="card-head"><div><h2>Début des possessions</h2><p class="sub">Comment l'équipe démarre ses possessions</p></div></div>
               <div class="chart-box"><canvas id="chPossStart"></canvas></div>
             </div>
@@ -632,20 +642,7 @@ input.j{width:64px}
               </div>
               <div class="tbl-wrap" id="tblOffTeams"></div>
             </div>
-<div class="grid" style="margin-top:12px">
-            <div class="card c7">
-              <div class="card-head"><div><h2>Menace créée (xT) — joueurs</h2><p class="sub" id="xtRankSub"></p></div>
-              <div class="ctrl"><select id="xtPlMode"><option value="tot">Total</option><option value="p90">Par 90 min (≥ 90 min)</option></select></div></div>
-              <div class="chart-box tall"><canvas id="chXtRank"></canvas></div>
-            </div>
-            <div class="card c7">
-              <div class="card-head">
-                <div><h2>Classement joueurs offensif</h2><p class="sub" id="offRankSub"></p></div>
-                <div class="ctrl"><select id="offMetric"></select></div>
-              </div>
-              <div class="chart-box tall"><canvas id="chOffRank"></canvas></div>
-            </div>
-            <div class="card c12">
+<div class="card-x c12">
               <div class="card-head"><div><h2>Momentum du match (xT)</h2><p class="sub" id="momOffSub"></p></div>
               <div class="ctrl"><select id="momOffMode"><option value="bar">Barres par minute</option><option value="smooth">Courbe lissée (5 min)</option></select></div></div>
               <div class="chart-box mom"><canvas id="chMomOff"></canvas></div>
@@ -654,8 +651,6 @@ input.j{width:64px}
               <p class="note" id="momOffNote"></p>
             </div>
             </div>
-          </div>
-        </details>
       </div>
     </div>
 
@@ -3438,7 +3433,7 @@ function renderTactical() {
     { const PM = SHTM === 'pm', u = PM ? ' <small class="muted">/ match</small>' : '', xv = v => fmt(PM ? v / nM : v, 2), cnt = v => PM ? fmt(v / nM, 1) : fmt(v);
       $('#shTypes').innerHTML = `<table class="gkz"><tr><th class="txt">Situation</th><th>Tirs${u}</th><th>Buts${u}</th><th>xG${u}</th><th>xG / tir</th></tr>${stv.map(x => `<tr><td class="txt">${x.l}</td><td>${cnt(x.n)}</td><td title="${x.g} au total">${cnt(x.g)}</td><td title="${fmt(x.xg, 2)} au total">${xv(x.xg)}</td><td>${x.n ? fmt(x.xg / x.n, 2) : '—'}</td></tr>`).join('')}</table>`; }
     // ---- Détails (uniquement si la section est ouverte)
-    if ($('#offDet').open) {
+    {   // joueurs menaçants (xT) et classement des joueurs, sous le résumé
       const STL = {interception: 'Interception', throw_in: 'Touche', tackle: 'Tacle', free_kick: 'Coup franc', goal_kick: 'Six mètres', corner_kick: 'Corner', shot_recovered: 'Tir récupéré (gardien/rebond)', kick_off: "Coup d'envoi", recovery: 'Récupération', penalty: 'Penalty', drop_ball: 'Balle à terre'};
       const stc = {}; (f.team ? [T[f.team]] : Object.values(T)).forEach(o => o && Object.entries(o.starts).forEach(([k, v]) => stc[k] = (stc[k] || 0) + v));
       const stE = Object.entries(stc).sort((a, b) => b[1] - a[1]); const stTot = stE.reduce((a, x) => a + x[1], 0) || 1;
@@ -6257,7 +6252,7 @@ function phaseUI(pre, PH, NAMES, tF, TN, f, TOT, mp) {
   const fmtS = (r, v) => tot(r) ? fmt(v, r.u === 'pm2' ? 2 : 0) : fmtV(r, v);
   const cmp = r => tot(r) ? `soit ${fmtV(r, r.v)} / match · moy. ${fmtV(r, r.avg)} · meilleur ${fmtV(r, r.best)}` : `moy. ${fmtV(r, r.avg)} · meilleur ${fmtV(r, r.best)}`;
   $('#' + pre + 'synSub').innerHTML = tF ? `<b style="color:${cT}">${esc(TN[tF])}</b> · ${TOT ? `totaux sur ${mp} match(s)` : 'valeurs par match'} · comparé à la moyenne ${compShort()} · rang sur ${LG.n} équipes (calculé par match)` : `Moyenne ${compShort()} · sélectionnez une équipe pour voir ses rangs`;
-  $('#' + pre + 'synCols').innerHTML = res.map((L, i) => { const v = tF ? verdict(L) : null; return `<div class="syc"><div class="syc-h"><span class="chap-n sm">${i + 1}</span><b>${NAMES[i]}</b>${v ? `<span class="vd ${v[0]}">${v[1]}</span>` : ''}</div>${L.slice(0, i === 2 ? 4 : 3).map(r => `<div class="syr"><span>${esc(r.l)}${unit(r)}</span><b style="color:${tF ? cT : 'var(--text)'}">${fmtS(r, shown(r))}</b>${tF ? pill(r) : ''}<small>${tot(r) ? `soit ${fmtV(r, r.v)} / match · ` : ''}moy. ${fmtV(r, r.avg)}${tot(r) ? ' / match' : ''}</small></div>`).join('')}</div>`; }).join('');
+  $('#' + pre + 'synCols').innerHTML = res.map((L, i) => { const v = tF ? verdict(L) : null; return `<div class="syc"><div class="syc-h"><span class="chap-n sm">${pre ? i + 1 : [2, 4, 5][i]}</span><b>${NAMES[i]}</b>${v ? `<span class="vd ${v[0]}">${v[1]}</span>` : ''}</div>${L.slice(0, i === 2 ? 4 : 3).map(r => `<div class="syr"><span>${esc(r.l)}${unit(r)}</span><b style="color:${tF ? cT : 'var(--text)'}">${fmtS(r, shown(r))}</b>${tF ? pill(r) : ''}<small>${tot(r) ? `soit ${fmtV(r, r.v)} / match · ` : ''}moy. ${fmtV(r, r.avg)}${tot(r) ? ' / match' : ''}</small></div>`).join('')}</div>`; }).join('');
   if (tF) { const all = res.flat().filter(r => r.rank), best = all.slice().sort((a, b) => a.rank - b.rank)[0], worst = all.slice().sort((a, b) => b.rank - a.rank)[0];
     $('#' + pre + 'synRead').innerHTML = best && worst ? `<b>À retenir :</b> point fort — ${esc(best.l.toLowerCase())} (${ordFr(best.rank)}, ${fmtV(best, best.v)} contre ${fmtV(best, best.avg)} en moyenne) ; point faible — ${esc(worst.l.toLowerCase())} (${ordFr(worst.rank)}, ${fmtV(worst, worst.v)} contre ${fmtV(worst, worst.avg)}).` : ''; }
   else $('#' + pre + 'synRead').innerHTML = '';
@@ -7079,7 +7074,7 @@ function bindUI() {
     if (b.dataset.g === 'reset') S.ck.f3 = {}; else { const grp = b.parentElement.dataset.g; if (!grp || !b.dataset.v) return; K3[grp] = b.dataset.v; } scheduleRender(); };
   $('#ckF3').onchange = e => { if (e.target.dataset.g !== 'tk') return; const K3 = (S.ck = S.ck || {}).f3 = S.ck.f3 || {}; K3.tk = e.target.value; scheduleRender(); };
   $('#ckOne').onchange = e => { S.ck = S.ck || {}; S.ck.one = e.target.value; scheduleRender(); };
-  $('#offDet').addEventListener('toggle', () => scheduleRender()); $('#defDet').addEventListener('toggle', () => scheduleRender());
+  $('#defDet').addEventListener('toggle', () => scheduleRender());
   $('#gkSel').onchange = e => { S.gkSel = e.target.value; scheduleRender(); };
   document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
     S.tab = b.dataset.tab;
