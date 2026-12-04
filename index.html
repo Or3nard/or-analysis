@@ -3545,13 +3545,17 @@ function renderTactical() {
         st.mj++; st.bp += gf; st.bc += gc; if (gf > gc) st.v++; else if (gf === gc) st.n++; else st.d++;
       }
       // expected points : chaque tir est un « pile ou face » avec sa probabilité xG ; on en tire la loi du nombre de buts de chaque équipe, puis 3 × P(victoire) + P(nul)
-      if (m.ev && m.ev.shots) { const dist = tm => { let D = [1]; for (const sh of m.ev.shots) { if (sh.tm !== tm || !f.qs.has(sh.q) || !(sh.xg > 0)) continue; const p = Math.min(.99, sh.xg), N = Array(D.length + 1).fill(0); D.forEach((v, k) => { N[k] += v * (1 - p); N[k + 1] += v * p; }); D = N; } return D; };
+      // les tirs d'une même action (rebond, second tir dans les 5 s) ne peuvent pas donner deux buts : ils forment une seule occasion,
+      // dont la chance de but vaut 1 − (1 − xG1) × (1 − xG2) × …
+      if (m.ev && m.ev.shots) { const dist = tm => { const SH = m.ev.shots.filter(sh => sh.tm === tm && f.qs.has(sh.q) && sh.xg > 0 && sh.per).sort((a, b) => a.per - b.per || a.mi - b.mi), C = [];
+          for (const sh of SH) { const l = C[C.length - 1]; if (l && l.per === sh.per && sh.mi - l.mi <= 5 / 60) { l.miss *= 1 - Math.min(.99, sh.xg); l.mi = sh.mi; } else C.push({per: sh.per, mi: sh.mi, miss: 1 - Math.min(.99, sh.xg)}); }
+          let D = [1]; for (const c of C) { const p = 1 - c.miss, N = Array(D.length + 1).fill(0); D.forEach((v, k) => { N[k] += v * (1 - p); N[k + 1] += v * p; }); D = N; } return D; };
         const H = dist(m.home.id), A = dist(m.away.id); let pH = 0, pD = 0, pA = 0; H.forEach((a, i) => A.forEach((b, j) => { const q = a * b; if (i > j) pH += q; else if (i === j) pD += q; else pA += q; }));
         stand[m.home.id].xp += 3 * pH + pD; stand[m.home.id].xpN++; stand[m.away.id].xp += 3 * pA + pD; stand[m.away.id].xpN++; }
     }
     const standRows = Object.values(stand).map(x => ({...x, pts: x.v * 3 + x.n, diff: x.bp - x.bc, xPts: x.xpN === x.mj ? x.xp : null}));
     standRows.forEach(x => x._sortKey = x.pts * 1e6 + (x.diff + 500) * 1e3 + x.bp);
-    $('#stdSub').textContent = (allQ ? 'Sur les scores finaux des matchs chargés (filtres journée/match)' : 'Points recalculés uniquement sur les buts des quarts d’heure sélectionnés') + ' · xPts = expected points, d’après les xG de chaque tir des deux équipes (survolez l’en-tête)';
+    $('#stdSub').textContent = (allQ ? 'Sur les scores finaux des matchs chargés (filtres journée/match)' : 'Points recalculés uniquement sur les buts des quarts d’heure sélectionnés') + ' · xPts = expected points, d’après les xG des deux équipes ; les tirs d’une même action (rebond, second tir dans les 5 s) comptent comme une seule occasion';
     if (!S.sort.tblStand) S.sort.tblStand = {k: '_s', asc: false};
     renderTable('tblStand', [
       {k: 'name', l: 'Équipe', txt: 1, v: r => r.name, html: r => logoHTML(r.id) + esc(r.name)}, {k: '_s', l: 'Pts', v: r => r._sortKey, disp: r => r.pts},
