@@ -48,7 +48,7 @@ nav.tabs{display:flex;gap:4px}
 nav.tabs button{border:0;background:transparent;color:var(--text-2);padding:7px 14px;border-radius:8px;font:inherit;font-weight:550;cursor:pointer}
 nav.tabs button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent)}
 .theme-btn{margin-left:auto;border:1px solid var(--border);background:var(--surface);color:var(--text-2);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
-#topBars{position:sticky;top:57px;z-index:15}#navRow{background:var(--surface);border-bottom:1px solid var(--border);padding:8px 20px 0;display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap}#navRow[hidden]{display:none}#lvlRow{padding-bottom:8px}#lvlRow .lvls{margin:0}#subRow .subtabs{border-bottom:0;margin:0}#subRow .subtabs button{padding:10px 14px 11px}
+#topBars{position:sticky;position:-webkit-sticky;top:var(--hdrH,57px);z-index:15;box-shadow:0 4px 10px -8px rgba(0,0,0,.25)}#navRow{background:var(--surface);border-bottom:1px solid var(--border);padding:8px 20px 0;display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap}#navRow[hidden]{display:none}#lvlRow{padding-bottom:8px}#lvlRow .lvls{margin:0}#subRow .subtabs{border-bottom:0;margin:0}#subRow .subtabs button{padding:10px 14px 11px}
 .filters{background:var(--surface-2);border-bottom:1px solid var(--border);padding:8px 20px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}.filters label{font-size:10.5px}#filters select{padding-top:5px;padding-bottom:5px;max-width:185px}#filters #fTeam{max-width:170px}#filters #fJ0,#filters #fJ1{max-width:70px}.filters #fQ .chip{padding:4px 9px;font-size:12px}#fReset{padding:5px 10px;font-size:12.5px}
 .filters label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--text-3);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 select,input[type=number]{font:inherit;font-size:13.5px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:5px 8px;min-width:0}
@@ -5571,6 +5571,9 @@ const lnzOf = m => m.lnz && m.lnz.v === LN_VER && m.ev && m.lnz.n === m.ev.passe
 
 // Type de tirs (offensif et défensif) : par match ou total, indépendamment du reste de l'onglet
 let SHTM = 'pm';
+// le bandeau (onglets + filtres) reste collé sous l'en-tête, quelle que soit la hauteur de l'en-tête (il peut passer sur 2 lignes)
+{ const hdr = document.querySelector('header'), setH = () => { if (hdr) document.documentElement.style.setProperty('--hdrH', Math.round(hdr.getBoundingClientRect().height) + 'px'); };
+  setH(); if (hdr && window.ResizeObserver) new ResizeObserver(setH).observe(hdr); window.addEventListener('resize', setH); }
 const shtmSync = () => document.querySelectorAll('[data-shtm]').forEach(b => b.classList.toggle('on', b.dataset.shtm === SHTM));
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-shtm]'); if (!b) return; SHTM = b.dataset.shtm; shtmSync(); scheduleRender(); });
 document.addEventListener('DOMContentLoaded', shtmSync); setTimeout(shtmSync, 0);
