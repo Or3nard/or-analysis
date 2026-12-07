@@ -556,7 +556,8 @@ input.j{width:64px}
     <!-- Résumé -->
     <div class="subpanel" data-sub="res">
       <div class="card res-card"><div class="card-head"><div><h2>Résultats</h2><p class="sub" id="formSub"></p></div></div><div id="resForm"></div></div>
-      <div class="card" style="margin-top:14px"><div class="card-head"><div><h2>L’effectif</h2><p class="sub" id="sqResSub"></p></div>
+      <div class="card" style="margin-top:14px"><div class="card-head"><div><h2>Effectif</h2><p class="sub">Tous les joueurs de l’équipe : poste(s) occupé(s), présences, minutes, buts, passes décisives, cartons et feuille de match journée par journée (comme dans Rapports)</p></div></div><div id="sqFull" class="rep-sq"></div></div>
+      <div class="card" style="margin-top:14px"><div class="card-head"><div><h2>Points par joueur</h2><p class="sub" id="sqResSub"></p></div>
         <div class="ctrl"><select id="sqResMode"><option value="pl">Avec lui = a joué</option><option value="tit">Avec lui = titulaire</option></select></div></div><div id="sqRes"></div></div>
       <div class="card keyfig" style="margin-top:14px"><div class="card-head"><div><h2>Le résumé en chiffres</h2><p class="sub" id="keyFigSub"></p></div></div><div id="keyFig"></div></div>
     </div>
@@ -3378,7 +3379,8 @@ function renderTactical() {
         + (nog ? `<p class="rnote" style="margin:-8px 0 14px">${nog} match(s) sans but (0-0), hors scénarios.</p>` : '')
         + `<h3>Selon les systèmes</h3><p class="sub">Système de départ (composition Opta) · survolez une ligne pour voir les matchs</p><div class="sys2"><div>${sysT('sys', 'Avec son système')}</div><div>${sysT('osys', 'Face au système adverse')}</div></div></div></div>`;
     }
-    if (!tmFocus) { $('#sqRes').innerHTML = '<div class="empty">Sélectionnez une équipe pour voir son effectif.</div>'; $('#sqResSub').textContent = ''; }
+    $('#sqFull').innerHTML = tmFocus ? reportSquad({sqTeam: tmFocus, sqJ: f.j1 || null, inline: 1}, TN, PI, seasonRoles()) : '<div class="empty">Sélectionnez une équipe pour voir son effectif.</div>';
+    if (!tmFocus) { $('#sqRes').innerHTML = '<div class="empty">Sélectionnez une équipe pour voir les points par joueur.</div>'; $('#sqResSub').textContent = ''; }
     else { const r = squadImpact(ms, tmFocus, $('#sqResMode').value); $('#sqResSub').textContent = r.sub; $('#sqRes').innerHTML = r.html; }
   }
 
@@ -7057,6 +7059,7 @@ function reportSquad(R, TN, PI, SR) {
     .map(([l, v]) => `<div class="rtile"><span>${l}</span><div><b style="color:${col}">${v}</b></div></div>`).join('');
   const leg = `<div class="rleg"><span><span class="sqs"><i class="T">T</i></span> titulaire</span><span><span class="sqs"><i class="E">E</i></span> entré en jeu</span><span><span class="sqs"><i class="B">B</i></span> sur le banc, non entré</span><span><span class="sqs"><i class="A"></i></span> pas dans le groupe</span></div>`;
   const tbl = `<div class="tbl-wrap rtbl sqt"><table><tr><th>N°</th><th class="txt">Joueur</th><th class="txt">Postes joués</th><th class="sep">Dans le groupe</th><th>Pas dans le groupe</th><th class="sep">Titulaire</th><th>Remplaçant</th><th>Entré en jeu</th><th>Non entré</th><th class="sep">Min</th><th class="sep">Buts</th><th>Passes déc.</th><th>Jaunes</th><th>Rouges</th><th class="sep txt">Match par match</th></tr>${rows}</table></div>`;
+  if (R.inline) return `<div class="sqb sq-inline">${tbl + leg}</div>`;   // Résumé : seulement le tableau des joueurs
   const html = rpage(1, 1, 'Effectif', 'Feuilles de match.', 'Tous les joueurs inscrits sur au moins une feuille de match, classés par poste : présence dans le groupe, titularisations, entrées en jeu, buts, passes décisives et cartons.', head,
     rblk(1, 'Synthèse', '', `<div class="rtiles small">${tiles}</div>`) + rblk(2, 'Systèmes utilisés', `${ms.length} matchs`, systemsHTML(ms, tid, TN, col)) + rblk(3, 'Joueurs', 'Remplaçant = sur la feuille sans être titulaire (entré en jeu + non entré)', tbl + leg, 'sqb'));
   return {html: html.replace('class="rpage"', 'class="rpage sq"'), after: () => {}};
