@@ -2452,7 +2452,7 @@ const TAC = {
   prog: {l: 'Passes prog.', t: 'add', h: 'Passes réussies gagnant ≥ 10 m vers l’avant (hors 1er tiers)'},
   f3: {l: 'Entrées dernier tiers', t: 'add'}, box: {l: 'Entrées surface', t: 'add', h: 'Passes réussies se terminant dans la surface'},
   kp: {l: 'Passes clés', t: 'add', h: 'Passes menant à un tir'},
-  crO: {l: 'Centres dans le jeu (hors CPA)', t: 'add'}, crOPct: {l: '% centres trouvés', t: 'ratio', d: 1, f: o => o.crO ? o.crOk / o.crO * 100 : null}, crSh: {l: 'Centres menant directement à un tir', t: 'add'},
+  crO: {l: 'Centres dans le jeu (hors CPA)', t: 'add'}, crOk: {l: 'Centres trouvés', t: 'add', h: 'Centres dans le jeu qui arrivent à un coéquipier'}, crOPct: {l: '% centres trouvés', t: 'ratio', d: 1, f: o => o.crO ? o.crOk / o.crO * 100 : null}, crSh: {l: 'Centres menant directement à un tir', t: 'add'},
   crShPct: {l: '% centres menant directement à un tir', t: 'ratio', d: 1, f: o => o.crO ? o.crSh / o.crO * 100 : null}, crA: {l: 'Centres concédés', t: 'add'}, crAPct: {l: '% centres adverses trouvés', t: 'ratio', d: 1, f: o => o.crA ? o.crAok / o.crA * 100 : null},
   crASh: {l: 'Centres concédés menant directement à un tir', t: 'add'}, crAShPct: {l: '% centres concédés menant directement à un tir', t: 'ratio', d: 1, f: o => o.crA ? o.crASh / o.crA * 100 : null},
   cross: {l: 'Centres', t: 'add'}, crossPct: {l: '% centres', t: 'ratio', d: 1, f: o => o.cross ? o.crossOk / o.cross * 100 : null},
@@ -3609,7 +3609,7 @@ function renderTactical() {
 
   if (sub === 'cls') {
     const tm = $('#tacTeamMode').value;
-    teamTable('tblTacTeams', ['mp', 'gf', 'ga', 'xg', 'xga', 'xgd', 'xgot', 'xgota', 'sh', 'sot', 'sha', 'possPct', 'pass', 'passPct', 'xpd', 'lb', 'prog', 'f3', 'box', 'kp', 'carryProg', 'ppda', 'recov', 'int', 'tkW', 'duelDPct', 'aerDPct', 'foul', 'yc', 'rc', 'corners', 'vert', 'xgPoss'],
+    teamTable('tblTacTeams', ['mp', 'gf', 'ga', 'xg', 'gmx', 'xg_pl', 'xg_tr', 'xg_sp', 'xga', 'xgd', 'xgot', 'xgota', 'sh', 'sot', 'sha', 'possPct', 'pass', 'passPct', 'xpd', 'lb', 'prog', 'f3', 'box', 'kp', 'crO', 'crOk', 'crOPct', 'carryProg', 'ppda', 'recov', 'recH', 'int', 'tkW', 'duelDPct', 'aerDPct', 'foul', 'yc', 'rc', 'corners', 'vert', 'xgPoss'],
       Object.entries(LGA.T).map(([id, o]) => ({id, name: TN[id], o})), tm, 'xgd', f);
   }
   if (sub === 'pcls') {
