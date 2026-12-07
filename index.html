@@ -326,6 +326,26 @@ details.det{padding:12px 16px}details.det summary{cursor:pointer;font-size:14px}
 .h2h-side .nm{font-size:17px;font-weight:700}
 .h2h-side .meta{font-size:12.5px;color:var(--text-3)}
 .h2h-vs{align-self:center;font-weight:800;color:var(--text-3);font-size:15px}
+.why-wrap{display:grid;grid-template-columns:1fr minmax(300px,380px) 1fr;gap:16px;align-items:start}
+@media(max-width:1100px){.why-wrap{grid-template-columns:1fr}}
+.why-side{border:1px solid var(--border);border-radius:12px;padding:14px;border-top:4px solid var(--c)}
+.why-side .nm{font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.why-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;color:#fff;background:var(--c)}
+.why-tag{font-size:13px;color:var(--text-2);margin:6px 0 10px}
+.why-g{display:grid;grid-template-columns:92px 1fr 64px;gap:8px;align-items:center;font-size:12.5px;margin:5px 0}
+.why-g .tr{height:10px;border-radius:5px;background:var(--grid);position:relative;overflow:hidden}
+.why-g .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--c)}
+.why-g .tr b{position:absolute;left:50%;top:-2px;bottom:-2px;border-left:1px dashed var(--text-3)}
+.why-g .wrk{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2)}
+.why-g .wrk strong{color:var(--text)}
+.why-h{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);margin:14px 0 6px;font-weight:700}
+.why-r{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:7px 0;border-top:1px solid var(--grid);font-size:13px;line-height:1.35}
+.why-r .ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff}
+.why-r .ic.up{background:#2e7d32}.why-r .ic.dn{background:#c62828}
+.why-r small{display:block;color:var(--text-3);font-size:11.5px;margin-top:2px}
+.why-q{max-width:420px;width:100%;justify-self:center}
+.why-q svg{width:100%;height:auto;display:block}
+.why-sum{margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--surface-2,var(--grid));font-size:13.5px;line-height:1.45}
 .h2h-cmp{display:flex;flex-direction:column}
 .h2h-row{display:grid;grid-template-columns:70px 1fr 150px 1fr 70px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--grid);font-size:13px}
 .h2h-row:last-child{border-bottom:0}
@@ -1120,6 +1140,10 @@ input.j{width:64px}
       </div>
       <div class="h2h-head" id="h2hHead"></div>
       <div class="grid" style="margin-top:14px">
+        <div class="card c12" id="h2hWhy">
+          <div class="card-head"><div><h2>Volume ou explosivité ? Pourquoi ?</h2><p class="sub">Où se situe chaque équipe entre « courir beaucoup » et « courir vite », et ce qui dans son jeu l’explique</p></div></div>
+          <div id="h2hWhyB"></div>
+        </div>
         <div class="card c7">
           <div class="card-head"><div><h2>Comparaison</h2><p class="sub" id="h2hCmpSub"></p></div></div>
           <div id="h2hCmp" class="h2h-cmp"></div>
@@ -5062,6 +5086,100 @@ ${fewNote}${badNote}${oldNote}
 }
 
 /* ---------- Sous-onglet Face à face ---------- */
+/* Face à face : volume vs explosivité, et pourquoi */
+function h2hWhyHTML(lg, T, a, b, TN, cA, cB) {
+  const ids = Object.keys(T).filter(id => T[id].mp);
+  if (ids.length < 4) return '<div class="empty">Pas assez d’équipes avec des données physiques</div>';
+  const {T: TT} = aggTactical(lg);
+  const n = ids.length;
+  const ph = {
+    vol: id => T[id].dist / T[id].mp / 1000,
+    spr: id => T[id].spr / T[id].mp,
+    sIn: id => { const o = T[id], t = (o.sIP || 0) + (o.sOP || 0); return t ? o.sIP / t * 100 : null; },
+    sLen: id => T[id].nspr ? T[id].spr / T[id].nspr : null,
+    dOut: id => { const o = T[id], t = (o.dIP || 0) + (o.dOP || 0); return t ? o.dOP / t * 100 : null; }
+  };
+  const tac = k => id => TT[id] ? val(TAC, k, TT[id], 'pm') : null;
+  const M = {
+    poss: tac('possPct'), press: id => { const v = tac('ppda')(id); return v == null ? null : -v; },
+    tr: tac('xgTrPct'), vert: tac('vert'), recH: tac('recH')
+  };
+  const pc = f => { const vs = ids.map(f); return id => percentile(vs, f(id)); };
+  const rk = (f, id) => { const v = f(id); if (v == null) return null; return 1 + ids.filter(x => { const w = f(x); return w != null && w > v; }).length; };
+  const F = {...ph, ...M}, P = {}; for (const k in F) P[k] = pc(F[k]);
+  const med = f => { const a = ids.map(f).filter(v => v != null).sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };
+  const PROF = {
+    cmp: ['Complète', 'Court beaucoup et vite'],
+    exp: ['Explosive', 'Court peu, mais très vite quand il faut'],
+    end: ['Endurante', 'Court beaucoup, mais rarement à fond'],
+    eco: ['Économe', 'Court peu et rarement à fond']
+  };
+  const prof = id => { const v = P.vol(id) >= 50, s = P.spr(id) >= 50; return v && s ? 'cmp' : !v && s ? 'exp' : v ? 'end' : 'eco'; };
+  // Raisons possibles : [clé, texte si haut, texte si bas, effet (V = volume, S = sprint), affichage]
+  const R = [
+    ['sIn', 'Ses sprints se font surtout <b>avec le ballon</b> : appels en profondeur, contre-attaques.', 'Ses sprints se font surtout <b>sans le ballon</b> : replis défensifs, courses pour revenir sur l’adversaire.', 'S', id => `${fmt(ph.sIn(id), 0)} % des sprints avec ballon`],
+    ['tr', 'Elle se crée beaucoup d’occasions <b>en transition</b> : le jeu alterne temps calmes et grosses accélérations, ce qui donne des sprints sans gros volume.', 'Elle se crée peu d’occasions en transition : peu de grands espaces à attaquer, donc moins de sprints.', 'S', id => `${fmt(M.tr(id), 0)} % de ses xG en transition`],
+    ['sLen', 'Ses sprints sont <b>longs</b> : de grandes distances à couvrir (profondeur ou repli de loin).', 'Ses sprints sont <b>courts</b> : des accélérations sur peu de mètres.', 'S', id => `${fmt(ph.sLen(id), 0)} m par sprint`],
+    ['press', 'Elle <b>presse beaucoup</b> : les courses répétées sans ballon font grimper le volume.', 'Elle <b>presse peu</b> : elle attend l’adversaire et économise des courses.', 'V', id => `PPDA ${fmt(-M.press(id), 1)}`],
+    ['poss', 'Elle <b>garde le ballon</b> : beaucoup de courses de soutien et de replacement, du volume mais peu d’espaces pour sprinter.', 'Elle <b>laisse le ballon</b> : elle défend en bloc, ce qui coûte peu de volume mais laisse des espaces à attaquer vite à la récupération.', 'V', id => `${fmt(M.poss(id), 0)} % de possession`],
+    ['vert', 'Elle joue <b>direct</b> : le ballon avance vite, les attaquants doivent sprinter pour suivre.', 'Elle joue <b>court et patient</b> : le ballon avance lentement, peu de courses lancées.', 'S', id => `${fmt(M.vert(id), 1)} m gagnés par possession`],
+    ['recH', 'Elle <b>récupère haut</b> : son bloc monte et doit beaucoup courir pour le faire.', 'Elle <b>récupère bas</b> : bloc reculé, moins de course pour défendre.', 'V', id => `${fmt(M.recH(id), 0)} m de hauteur de récupération`]
+  ];
+  const reasons = id => {
+    const p = prof(id), want = p === 'exp' || p === 'end';
+    const out = [];
+    for (const [k, hi, lo, eff, lab] of R) {
+      const q = P[k](id); if (q == null) continue;
+      if (q > 33 && q < 67) continue;
+      out.push({k, q, up: q >= 67, txt: q >= 67 ? hi : lo, eff, lab: lab(id), w: Math.abs(q - 50)});
+    }
+    return out.sort((x, y) => y.w - x.w).slice(0, 4);
+  };
+  const gauge = (lbl, f, q, id, unit, d, c) => {
+    const r = rk(f, id);
+    return `<div class="why-g" style="--c:${c}"><span>${lbl}</span><span class="tr"><i style="width:${Math.max(3, q)}%"></i><b></b></span><span class="wrk"><strong>${r ? ordFr(r) : '–'}</strong>/${n}</span></div>`
+      + `<div style="font-size:11.5px;color:var(--text-3);margin:-2px 0 4px 100px">${fmt(f(id), d)} ${unit} par match</div>`;
+  };
+  const side = (id, c) => {
+    const p = prof(id), rs = reasons(id);
+    return `<div class="why-side" style="--c:${c}"><div class="nm">${esc(TN[id] || id)} <span class="why-badge">${PROF[p][0]}</span></div>`
+      + `<div class="why-tag">${PROF[p][1]}</div>`
+      + gauge('Volume', ph.vol, P.vol(id), id, 'km', 1, c) + gauge('Sprint >25', ph.spr, P.spr(id), id, 'm', 0, c)
+      + `<div class="why-h">Pourquoi ?</div>`
+      + (rs.length ? rs.map(r => `<div class="why-r"><span class="ic ${r.up ? 'up' : 'dn'}">${r.up ? '▲' : '▼'}</span><div>${r.txt}<small>${esc(r.lab)} · ${ordFr(rk(F[r.k], id))} sur ${ids.filter(x => F[r.k](x) != null).length}</small></div></div>`).join('')
+        : '<div class="why-r"><span></span><div>Profil dans la moyenne sur tous les indicateurs de jeu : pas d’explication marquée.</div></div>')
+      + '</div>';
+  };
+  // Quadrant
+  const W = 360, H = 320, m = {l: 34, r: 10, t: 10, b: 30};
+  const xs = ids.map(ph.vol), ys = ids.map(ph.spr);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const px = v => m.l + (v - x0) / ((x1 - x0) || 1) * (W - m.l - m.r - 20) + 10, py = v => H - m.b - (v - y0) / ((y1 - y0) || 1) * (H - m.t - m.b - 20) - 10;
+  const mx = px(med(ph.vol)), my = py(med(ph.spr));
+  const ql = (x, y, t, anc) => `<text x="${x}" y="${y}" text-anchor="${anc}" font-size="11" font-weight="700" fill="var(--text-3)">${t}</text>`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}">`
+    + `<rect x="${m.l}" y="${m.t}" width="${mx - m.l}" height="${my - m.t}" fill="#e6510012"/><rect x="${mx}" y="${m.t}" width="${W - m.r - mx}" height="${my - m.t}" fill="#2e7d3212"/>`
+    + `<rect x="${m.l}" y="${my}" width="${mx - m.l}" height="${H - m.b - my}" fill="#9e9e9e12"/><rect x="${mx}" y="${my}" width="${W - m.r - mx}" height="${H - m.b - my}" fill="#1565c012"/>`
+    + `<line x1="${mx}" x2="${mx}" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-3)" stroke-dasharray="4 3"/><line x1="${m.l}" x2="${W - m.r}" y1="${my}" y2="${my}" stroke="var(--text-3)" stroke-dasharray="4 3"/>`
+    + ql(m.l + 4, m.t + 13, 'EXPLOSIVE', 'start') + ql(W - m.r - 4, m.t + 13, 'COMPLÈTE', 'end') + ql(m.l + 4, H - m.b - 6, 'ÉCONOME', 'start') + ql(W - m.r - 4, H - m.b - 6, 'ENDURANTE', 'end')
+    + `<text x="${(W + m.l) / 2}" y="${H - 8}" text-anchor="middle" font-size="11.5" fill="var(--text-2)">Volume : distance totale / match →</text>`
+    + `<text transform="translate(12 ${(H - m.b) / 2}) rotate(-90)" text-anchor="middle" font-size="11.5" fill="var(--text-2)">Sprint : distance &gt;25 km/h / match →</text>`;
+  for (const id of ids) if (id !== a && id !== b) svg += `<circle cx="${px(ph.vol(id))}" cy="${py(ph.spr(id))}" r="4" fill="var(--text-3)" opacity=".45"><title>${esc(TN[id] || id)}</title></circle>`;
+  for (const [id, c] of [[a, cA], [b, cB]]) { const x = px(ph.vol(id)), y = py(ph.spr(id)), nm = (TN[id] || id);
+    svg += `<circle cx="${x}" cy="${y}" r="8" fill="${c}" stroke="#fff" stroke-width="2"><title>${esc(nm)}</title></circle>`
+      + `<text x="${x > W / 2 ? x - 12 : x + 12}" y="${y + 4}" text-anchor="${x > W / 2 ? 'end' : 'start'}" font-size="12" font-weight="700" fill="${c}" stroke="var(--surface)" stroke-width="3" paint-order="stroke">${esc(nm)}</text>`; }
+  svg += '</svg>';
+  // Phrase de synthèse
+  const dv = ph.vol(a) - ph.vol(b), ds = ph.spr(a) - ph.spr(b), nA = esc(TN[a] || a), nB = esc(TN[b] || b);
+  let sum;
+  if (dv * ds < 0) { const [f, s] = dv < 0 ? [nA, nB] : [nB, nA];
+    sum = `<b>${f}</b> court moins que <b>${s}</b> (${fmt(Math.abs(dv), 1)} km de moins par match) mais sprinte plus (${fmt(Math.abs(ds), 0)} m de plus). Ce ne sont pas deux équipes « plus ou moins physiques » : elles <b>dépensent leur énergie différemment</b>, selon leur façon de jouer.`; }
+  else { const [f, s] = dv >= 0 ? [nA, nB] : [nB, nA];
+    sum = `<b>${f}</b> court plus que <b>${s}</b> (${fmt(Math.abs(dv), 1)} km par match) et sprinte aussi plus (${fmt(Math.abs(ds), 0)} m). Sur ce match-up, ${f} a l’avantage physique sur les deux plans.`; }
+  return `<div class="why-wrap">${side(a, cA)}<div class="why-q">${svg}<div style="font-size:11.5px;color:var(--text-3);text-align:center">Pointillés = médiane de la ligue · points gris = autres équipes</div></div>${side(b, cB)}</div>`
+    + `<div class="why-sum">${sum}</div>`
+    + `<p class="note" style="margin-top:8px">▲ / ▼ = l’équipe est dans le tiers haut / bas de la ligue sur cet indicateur. Les explications sont des pistes tirées des données de jeu (possession, pressing, transitions, sprints avec/sans ballon), pas des certitudes : le volume dépend aussi du score, de l’adversaire et des remplacements.</p>`;
+}
 const H2H_KEYS = ['dist', 'mpm', 'hsr', 'spr', 'hi', 'hiPct', 'nhsr', 'nspr', 'vmax', 'hIP', 'hOP'];
 function renderPhyH2H(lg, TN, PI) {
   const H = S.h2h, mode = H.mode, lvl = mode === 'team' ? 'T' : 'P';
@@ -5119,6 +5237,8 @@ function renderPhyH2H(lg, TN, PI) {
       + `<span class="m">${esc(SCM[k].l)}<small>${esc(u || 'nombre')}${SCM[k].rate ? '' : lvl === 'T' ? ' /match' : ' /90'}</small></span>`
       + `<span class="bar b"><i class="${wA ? 'lose' : ''}" style="width:${(b || 0) / mx * 100}%"></i></span><span class="v b${wB ? ' win' : ''}">${fmt(b, d)}</span></div>`;
   }).join('');
+  $('#h2hWhy').hidden = mode !== 'team';
+  if (mode === 'team') $('#h2hWhyB').innerHTML = h2hWhyHTML(lg, T, sel[0], sel[1], TN, hA, hB);
   // Radar en percentiles
   let peers, peerTxt;
   if (mode === 'team') { peers = Object.values(T).filter(o => o.mp); peerTxt = `parmi les ${peers.length} équipes`; }
