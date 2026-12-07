@@ -865,6 +865,29 @@ input.j{width:64px}
           <div class="tbl-wrap" id="tblStand"></div>
         </div>
         <div class="card c12">
+          <div class="card-head">
+            <div><h2>Statistiques par équipe</h2><p class="sub">Cliquez sur une équipe pour filtrer · cliquez un en-tête pour trier</p></div>
+            <div class="ctrl"><select id="tacTeamMode"><option value="tot">Total</option><option value="pm">Moyenne par match</option></select><button class="btn" data-csv="tblTacTeams">CSV</button></div>
+          </div>
+          <div class="tbl-wrap" id="tblTacTeams"></div>
+        </div>
+        <div class="card c6">
+          <div class="card-head"><div><h2>Distance parcourue vs distance avec ballon</h2><p class="sub" id="chX1Sub"></p></div></div>
+          <div class="chart-box" style="height:460px"><canvas id="chX1"></canvas></div>
+        </div>
+        <div class="card c6">
+          <div class="card-head"><div><h2>Buts vs tirs</h2><p class="sub" id="chX2Sub"></p></div></div>
+          <div class="chart-box" style="height:460px"><canvas id="chX2"></canvas></div>
+        </div>
+        <div class="card c6">
+          <div class="card-head"><div><h2>Tirs en attaque placée vs tirs en transition</h2><p class="sub" id="chX3Sub"></p></div></div>
+          <div class="chart-box" style="height:460px"><canvas id="chX3"></canvas></div>
+        </div>
+        <div class="card c6">
+          <div class="card-head"><div><h2>Distance totale vs distance à haute intensité</h2><p class="sub" id="chX4Sub"></p></div></div>
+          <div class="chart-box" style="height:460px"><canvas id="chX4"></canvas></div>
+        </div>
+        <div class="card c12">
           <div class="card-head"><div><h2>xG produits vs xG concédés</h2><p class="sub">Par match · lignes pointillées = moyennes</p></div></div>
           <div class="chart-box tall"><canvas id="chXgScatter"></canvas></div>
         </div>
@@ -873,15 +896,6 @@ input.j{width:64px}
               <div class="style-grid" style="grid-template-columns:1.35fr 1fr;align-items:start"><div><h3 class="sty-h">Qui domine la menace</h3><div class="chart-box" style="height:520px"><canvas id="chXtTeams"></canvas></div></div>
               <div><h3 class="sty-h">Solde de menace par match</h3><p class="sub" style="margin:0 0 6px">xT créé − xT concédé · <span style="color:#2e9e5b;font-weight:700">vert</span> = crée plus qu’elle ne concède</p><div id="xtNet"></div></div></div>
             </div>
-      </div>
-      <div class="grid" style="margin-top:14px">
-        <div class="card c12">
-          <div class="card-head">
-            <div><h2>Statistiques par équipe</h2><p class="sub">Cliquez sur une équipe pour filtrer · cliquez un en-tête pour trier</p></div>
-            <div class="ctrl"><select id="tacTeamMode"><option value="tot">Total</option><option value="pm">Moyenne par match</option></select><button class="btn" data-csv="tblTacTeams">CSV</button></div>
-          </div>
-          <div class="tbl-wrap" id="tblTacTeams"></div>
-        </div>
       </div>
     </div>
     <!-- Fiche joueur -->
@@ -2230,7 +2244,7 @@ const TAC_FIELDS = ['mp', 'secs', 'gf', 'ga', 'xg', 'xga', 'xgot', 'xgota', 'gfo
   'cross', 'crossOk', 'carry', 'carryD', 'carryProg', 'carryElN', 'carryElP', 'celM', 'lnM', 'lnA', 'lnMi', 'lnD', 'lnAny', 'lnAC', 'lnMC', 'lnDC', 'rec', 'intc', 'possN', 'possT', 'possTot', 'possXg', 'vp', 'vc', 'tk', 'tkW', 'int', 'recov', 'clr',
   'aer', 'aerW', 'foul', 'fouled', 'drb', 'drbOk', 'lost', 'yc', 'rc', 'saves', 'blk', 'opp60', 'defAct', 'corners',
   'recovH', 'shCtr', 'xgCtr', 'shCpa', 'xgCpa', 'gfCpa', 'gaCpa', 'shaCpa', 'xgaCpa', 'pen', 'penG', 'cpaPoss', 'cpaXgP', 'cpaXgaP', 'cornD', 'cornAtt', 'cornShort', 'cornIn', 'cornOut', 'mV2',
-  'gd', 'gdW', 'lbA', 'f3A', 'boxA', 'progA', 'passA', 'own60', 'defActA', 'lostLow', 'bpass', 'bpassOk', 'blong', 'blongOk', 'bout', 'carryF3', 'possD', 'possD2', 'possD3', 'recX', 'recN', 'e30A', 'e30C', 'e30Sh', 'e30Xg', 'pzN', 'pzP', 'pzHN', 'pzHP', 'pzT', 'pzHKo', 'pzB', 'pzPOk', 'lsN', 'lsL', 'lsP', 'lsPK', 'lsSh', 'lsXg', 'lsG', 'lfN', 'lfL', 'lfP', 'lfPK', 'lfSh', 'lfXg', 'lfG', 'xg_pl', 'xg_tr', 'xg_di', 'xg_sp', 'xga_pl', 'xga_tr', 'xga_di', 'xga_sp', 'gSA_pl', 'gSA_tr', 'gSA_di', 'gSA_sp', 'gSA_pen', 'gSA_nc', 'gSA_og', 'xSA_pl', 'xSA_tr', 'xSA_di', 'xSA_sp', 'xSA_pen', 'xSA_nc', 'gS_pl', 'gS_tr', 'gS_di', 'gS_sp', 'gS_pen', 'gS_nc', 'gS_og', 'gSPA_cor', 'gSPA_cfd', 'gSPA_cfi', 'gSPA_tou', 'gSPA_aut', 'xSPA_cor', 'xSPA_cfd', 'xSPA_cfi', 'xSPA_tou', 'xSPA_aut', 'gSP_cor', 'gSP_cfd', 'gSP_cfi', 'gSP_tou', 'gSP_aut', 'xSP_cor', 'xSP_cfd', 'xSP_cfi', 'xSP_tou', 'xSP_aut', 'xS_pl', 'xS_tr', 'xS_di', 'xS_sp', 'xS_pen', 'xS_nc', 'clN', 'clOld', 'clApx', 'n_pl', 'n_tr', 'n_di', 'n_sp', 'npSum', 'npN', 'chal', 'aerD', 'aerDW', 'crO', 'crOk', 'crSh', 'crA', 'crAok', 'crASh'];
+  'gd', 'gdW', 'lbA', 'f3A', 'boxA', 'progA', 'passA', 'own60', 'defActA', 'lostLow', 'bpass', 'bpassOk', 'blong', 'blongOk', 'bout', 'carryF3', 'possD', 'possD2', 'possD3', 'recX', 'recN', 'e30A', 'e30C', 'e30Sh', 'e30Xg', 'pzN', 'pzP', 'pzHN', 'pzHP', 'pzT', 'pzHKo', 'pzB', 'pzPOk', 'lsN', 'lsL', 'lsP', 'lsPK', 'lsSh', 'lsXg', 'lsG', 'lfN', 'lfL', 'lfP', 'lfPK', 'lfSh', 'lfXg', 'lfG', 'xg_pl', 'xg_tr', 'xg_di', 'xg_sp', 'xga_pl', 'xga_tr', 'xga_di', 'xga_sp', 'gSA_pl', 'gSA_tr', 'gSA_di', 'gSA_sp', 'gSA_pen', 'gSA_nc', 'gSA_og', 'xSA_pl', 'xSA_tr', 'xSA_di', 'xSA_sp', 'xSA_pen', 'xSA_nc', 'gS_pl', 'gS_tr', 'gS_di', 'gS_sp', 'gS_pen', 'gS_nc', 'gS_og', 'nS_pl', 'nS_tr', 'nS_di', 'nS_sp', 'nS_pen', 'nS_nc', 'gSPA_cor', 'gSPA_cfd', 'gSPA_cfi', 'gSPA_tou', 'gSPA_aut', 'xSPA_cor', 'xSPA_cfd', 'xSPA_cfi', 'xSPA_tou', 'xSPA_aut', 'gSP_cor', 'gSP_cfd', 'gSP_cfi', 'gSP_tou', 'gSP_aut', 'xSP_cor', 'xSP_cfd', 'xSP_cfi', 'xSP_tou', 'xSP_aut', 'xS_pl', 'xS_tr', 'xS_di', 'xS_sp', 'xS_pen', 'xS_nc', 'clN', 'clOld', 'clApx', 'n_pl', 'n_tr', 'n_di', 'n_sp', 'npSum', 'npN', 'chal', 'aerD', 'aerDW', 'crO', 'crOk', 'crSh', 'crA', 'crAok', 'crASh'];
 const newAgg = () => { const o = {starts: {}, cpaT: {}, cpaTa: {}, byQ: [0, 1, 2, 3, 4, 5].map(() => ({xg: 0, xga: 0, gf: 0, ga: 0, sh: 0, lb: 0, pass: 0, possT: 0, possTot: 0}))}; TAC_FIELDS.forEach(k => o[k] = 0); return o; };
 
 /* Cache des agrégations : changer d'onglet ou de sous-onglet ne recalcule rien
@@ -2348,7 +2362,7 @@ function aggTacticalRaw(ms, qsOverride) {
       if (s.pat === 'ctr') for (const o of tgt) if (o) { o.shCtr++; o.xgCtr += s.xg; }
       if (['cor', 'cfd', 'cfi', 'tou', 'pen'].includes(s.pat)) { for (const o of tgt) if (o) { o.shCpa++; o.xgCpa += s.xg; if (s.g) o.gfCpa++; } d.shaCpa++; d.xgaCpa += s.xg; if (s.g) d.gaCpa++; }
       if (s.pat === 'pen') for (const o of tgt) if (o) { o.pen++; if (s.g) o.penG++; }
-      const sc = shotCls(s); d['xSA_' + sc] += s.xg; if (s.g) d['gSA_' + sc]++; if (sc === 'sp') { const u = spSub(s); d['xSPA_' + u] += s.xg; if (s.g) d['gSPA_' + u]++; } for (const o of tgt) if (o) { o['xS_' + sc] += s.xg; if (s.g) o['gS_' + sc]++; if (sc === 'sp') { const u = spSub(s); o['xSP_' + u] += s.xg; if (s.g) o['gSP_' + u]++; } if (s.cl) o.clN++; else if (E.v < 15) o.clOld++; else o.clApx++; }
+      const sc = shotCls(s); d['xSA_' + sc] += s.xg; if (s.g) d['gSA_' + sc]++; if (sc === 'sp') { const u = spSub(s); d['xSPA_' + u] += s.xg; if (s.g) d['gSPA_' + u]++; } for (const o of tgt) if (o) { o['xS_' + sc] += s.xg; o['nS_' + sc] = (o['nS_' + sc] || 0) + 1; if (s.g) o['gS_' + sc]++; if (sc === 'sp') { const u = spSub(s); o['xSP_' + u] += s.xg; if (s.g) o['gSP_' + u]++; } if (s.cl) o.clN++; else if (E.v < 15) o.clOld++; else o.clApx++; }
     }
     for (const g of E.goals) if (g.og && ok(g) && qs.has(g.q)) { t(g.tm).gS_og++; t(opp(g.tm)).gSA_og++; }
     const shK = {}; for (const s of E.shots) if (s.per) (shK[s.tm + '|' + s.per] = shK[s.tm + '|' + s.per] || []).push(s.mi);
@@ -3549,6 +3563,7 @@ function renderTactical() {
   const LGM = sub === 'cls' ? CM().filter(m => (f.j0 == null || m.j >= f.j0) && (f.j1 == null || m.j <= f.j1)) : null, LGA = LGM ? aggTactical(LGM) : null;
   if (sub === 'cls') {
     renderXt(LGM, TN, PI, LGA.P);   // xT créé vs xT concédé, toutes les équipes
+    renderClsCross(LGM, LGA);
     // Vue d'ensemble du championnat (déplacée depuis le Résumé)
     const allQ = f.qs.size === 6, stand = {};
     const stdMs = LGM;
@@ -5601,6 +5616,32 @@ function renderQChart(canvasId, subSel, qm, mode, ms, T, TN, PI, f) {
       backgroundColor: Q_LABELS.map((_, i) => f.qs.has(i) ? d.color : d.color + '55'), borderRadius: 4, borderSkipped: 'start'}))},
     options: {plugins: {legend: {display: sets.length > 1}, tooltip: {callbacks: {label: c => `${c.dataset.label} : ${fmt(c.raw, qm === 'xg' ? 2 : 1)}`}}},
       scales: {y: {beginAtZero: true, title: {display: true, text: qm === 'possPct' ? '%' : (f.player && mode === 'off' ? 'total' : 'moyenne par match')}, grid: {color: css('--grid')}}, x: {grid: {display: false}}}}});
+}
+
+// Graphiques croisés des Classements : une équipe = un logo, médianes en pointillés, tendance en orange, équipe choisie mise en avant
+function teamXChart(id, rows, lx, ly, dx, dy, unit) {
+  const f = S.f, C = teamCodes(), TN = teamNames(); rows = rows.filter(r => r.x != null && r.y != null && isFinite(r.x) && isFinite(r.y));
+  const sz = 28, icon = tid => { const d = logoData(tid); if (!d) return null; const k = tid + '@' + sz; let im = XC_IMG[k]; if (!im) { im = new Image(sz, sz); im.onload = () => scheduleRender(); im.src = d; XC_IMG[k] = im; } return im.complete && im.naturalWidth ? im : null; };
+  const n = rows.length, sx = rows.reduce((a, r) => a + r.x, 0), sy = rows.reduce((a, r) => a + r.y, 0), sxx = rows.reduce((a, r) => a + r.x * r.x, 0), sxy = rows.reduce((a, r) => a + r.x * r.y, 0);
+  const den = n * sxx - sx * sx, b = den ? (n * sxy - sx * sy) / den : 0, a0 = n ? (sy - b * sx) / n : 0, xs = rows.map(r => r.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const pts = rows.map(r => ({x: r.x, y: r.y, lab: C[r.id] || TN[r.id], full: TN[r.id], hl: r.id === f.team, dim: !!f.team && r.id !== f.team, tid: r.id, img: icon(r.id)}));
+  const el = $('#' + id + 'Sub'); if (el) el.textContent = `${n} équipes · ${unit} · pointillés = médianes · ligne orange = tendance${f.team ? ` · ${TN[f.team]} mise en avant` : ''}`;
+  chart(id, {type: 'scatter', data: {datasets: [
+      {label: 'Équipes', data: pts, pointStyle: pts.map(p => p.img || 'circle'), pointRadius: pts.map(p => p.img ? (p.hl ? sz / 2 + 5 : sz / 2) : 6), pointHoverRadius: pts.map(p => p.img ? sz / 2 + 3 : 8),
+        backgroundColor: pts.map(p => color4(clubColor(p.tid), !f.team || p.hl ? 1 : .3)), borderColor: css('--surface'), borderWidth: 1},
+      {label: 'Tendance', type: 'line', data: n > 1 ? [{x: x0, y: a0 + b * x0}, {x: x1, y: a0 + b * x1}] : [], borderColor: '#f08a24', borderDash: [6, 5], borderWidth: 1.6, pointRadius: 0, fill: false}]},
+    options: {animation: false, layout: {padding: {left: 8, right: 30, bottom: 4, top: 26}}, plugins: {legend: {display: false}, tooltip: {filter: it => it.datasetIndex === 0, displayColors: false, callbacks: {title: it => it[0].raw.full, label: c => [`${lx} : ${fmt(c.raw.x, dx)}`, `${ly} : ${fmt(c.raw.y, dy)}`], footer: () => unit}}},
+      scales: {x: {grace: '5%', title: {display: true, text: lx}, grid: {color: css('--grid')}, ticks: {callback: v => fmt(v, dx)}}, y: {grace: '6%', title: {display: true, text: ly}, grid: {color: css('--grid')}, ticks: {callback: v => fmt(v, dy)}}}},
+    plugins: [medLines(median(rows.map(r => r.x)), median(rows.map(r => r.y)), v => fmt(v, dx), v => fmt(v, dy)), nameAbove]});
+}
+function renderClsCross(LGM, LGA) {
+  const PT = aggPhys(LGM).T, pm = (o, k) => o && o.mp ? val(PHY, k, o, 'pm') : null;
+  const ph = Object.entries(PT).filter(([, o]) => o.mp).map(([id, o]) => ({id, o}));
+  teamXChart('chX1', ph.map(({id, o}) => ({id, x: pm(o, 'dist') / 1000, y: pm(o, 'dIP') / 1000})), 'Distance parcourue (km / match)', 'Distance avec ballon (km / match)', 1, 1, 'par match');
+  teamXChart('chX4', ph.map(({id, o}) => ({id, x: pm(o, 'dist') / 1000, y: pm(o, 'hi')})), 'Distance totale (km / match)', 'Distance à haute intensité > 20 km/h (m / match)', 1, 0, 'par match');
+  const tc = Object.entries(LGA.T).filter(([, o]) => o.mp).map(([id, o]) => ({id, o}));
+  teamXChart('chX2', tc.map(({id, o}) => ({id, x: o.sh / o.mp, y: o.gf / o.mp})), 'Tirs / match', 'Buts / match', 1, 2, 'par match');
+  teamXChart('chX3', tc.map(({id, o}) => ({id, x: (o.nS_pl || 0) / o.mp, y: (o.nS_tr || 0) / o.mp})), 'Tirs en attaque placée / match', 'Tirs en transition / match', 1, 1, 'par match');
 }
 /* ---------- Résumé › L'effectif : points avec et sans chaque joueur ---------- */
 function squadImpact(ms0, tid, mode) {
