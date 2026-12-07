@@ -884,7 +884,7 @@ input.j{width:64px}
           <div class="chart-box" style="height:460px"><canvas id="chX3"></canvas></div>
         </div>
         <div class="card c6">
-          <div class="card-head"><div><h2>Distance totale vs distance à haute intensité</h2><p class="sub" id="chX4Sub"></p></div></div>
+          <div class="card-head"><div><h2>Distance totale vs distance au-dessus de 25 km/h</h2><p class="sub" id="chX4Sub"></p></div></div>
           <div class="chart-box" style="height:460px"><canvas id="chX4"></canvas></div>
         </div>
         <div class="card c12">
@@ -5638,7 +5638,7 @@ function renderClsCross(LGM, LGA) {
   const PT = aggPhys(LGM).T, pm = (o, k) => o && o.mp ? val(PHY, k, o, 'pm') : null;
   const ph = Object.entries(PT).filter(([, o]) => o.mp).map(([id, o]) => ({id, o}));
   teamXChart('chX1', ph.map(({id, o}) => ({id, x: pm(o, 'dist') / 1000, y: pm(o, 'dIP') / 1000})), 'Distance parcourue (km / match)', 'Distance avec ballon (km / match)', 1, 1, 'par match');
-  teamXChart('chX4', ph.map(({id, o}) => ({id, x: pm(o, 'dist') / 1000, y: pm(o, 'hi')})), 'Distance totale (km / match)', 'Distance à haute intensité > 20 km/h (m / match)', 1, 0, 'par match');
+  teamXChart('chX4', ph.map(({id, o}) => ({id, x: pm(o, 'dist') / 1000, y: pm(o, 'spr')})), 'Distance totale (km / match)', 'Distance au-dessus de 25 km/h (m / match)', 1, 0, 'par match');
   const tc = Object.entries(LGA.T).filter(([, o]) => o.mp).map(([id, o]) => ({id, o}));
   teamXChart('chX2', tc.map(({id, o}) => ({id, x: o.sh / o.mp, y: o.gf / o.mp})), 'Tirs / match', 'Buts / match', 1, 2, 'par match');
   teamXChart('chX3', tc.map(({id, o}) => ({id, x: (o.nS_pl || 0) / o.mp, y: (o.nS_tr || 0) / o.mp})), 'Tirs en attaque placée / match', 'Tirs en transition / match', 1, 1, 'par match');
