@@ -350,7 +350,7 @@ th:first-child{z-index:3;background:var(--surface-2)}
 td.txt,th.txt{text-align:left}
 tbody tr{cursor:pointer}
 tbody tr:hover td{background:var(--surface-2)}
-tr.hl td{background:var(--accent-soft)!important;font-weight:600}
+tr.hl td{background:var(--accent-soft)!important;font-weight:700}tr.hl td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
 .rank{color:var(--text-3);display:inline-block;min-width:22px}
 .muted{color:var(--text-3)}
 .empty{padding:40px 20px;text-align:center;color:var(--text-2)}
@@ -3545,11 +3545,13 @@ function renderTactical() {
     }
   }
 
+  // Classements : toujours tout le championnat (journées choisies) ; l'équipe du filtre est seulement mise en avant
+  const LGM = sub === 'cls' ? CM().filter(m => (f.j0 == null || m.j >= f.j0) && (f.j1 == null || m.j <= f.j1)) : null, LGA = LGM ? aggTactical(LGM) : null;
   if (sub === 'cls') {
-    renderXt(ms, TN, PI, P);   // xT créé vs xT concédé, toutes les équipes
+    renderXt(LGM, TN, PI, LGA.P);   // xT créé vs xT concédé, toutes les équipes
     // Vue d'ensemble du championnat (déplacée depuis le Résumé)
     const allQ = f.qs.size === 6, stand = {};
-    const stdMs = matchesByBaseFilters(true).filter(m => !f.match || m.id === f.match);
+    const stdMs = LGM;
     for (const m of stdMs) {
       let gh, ga;
       if (allQ) [gh, ga] = m.score;
@@ -3570,7 +3572,7 @@ function renderTactical() {
     }
     const standRows = Object.values(stand).map(x => ({...x, pts: x.v * 3 + x.n, diff: x.bp - x.bc, xPts: x.xpN === x.mj ? x.xp : null}));
     standRows.forEach(x => x._sortKey = x.pts * 1e6 + (x.diff + 500) * 1e3 + x.bp);
-    $('#stdSub').textContent = (allQ ? 'Sur les scores finaux des matchs chargés (filtres journée/match)' : 'Points recalculés uniquement sur les buts des quarts d’heure sélectionnés') + ' · xPts = expected points, d’après les xG des deux équipes ; les tirs d’une même action (rebond, second tir dans les 5 s) comptent comme une seule occasion';
+    $('#stdSub').textContent = (f.team ? `${TN[f.team]} mise en avant · ` : '') + (allQ ? 'Tout le championnat, sur les journées choisies' : 'Points recalculés uniquement sur les buts des quarts d’heure sélectionnés') + ' · xPts = expected points, d’après les xG des deux équipes ; les tirs d’une même action (rebond, second tir dans les 5 s) comptent comme une seule occasion';
     if (!S.sort.tblStand) S.sort.tblStand = {k: '_s', asc: false};
     renderTable('tblStand', [
       {k: 'name', l: 'Équipe', txt: 1, v: r => r.name, html: r => logoHTML(r.id) + esc(r.name)}, {k: '_s', l: 'Pts', v: r => r._sortKey, disp: r => r.pts},
@@ -3608,7 +3610,7 @@ function renderTactical() {
   if (sub === 'cls') {
     const tm = $('#tacTeamMode').value;
     teamTable('tblTacTeams', ['mp', 'gf', 'ga', 'xg', 'xga', 'xgd', 'xgot', 'xgota', 'sh', 'sot', 'sha', 'possPct', 'pass', 'passPct', 'xpd', 'lb', 'prog', 'f3', 'box', 'kp', 'carryProg', 'ppda', 'recov', 'int', 'tkW', 'duelDPct', 'aerDPct', 'foul', 'yc', 'rc', 'corners', 'vert', 'xgPoss'],
-      teamRows, tm, 'xgd', f);
+      Object.entries(LGA.T).map(([id, o]) => ({id, name: TN[id], o})), tm, 'xgd', f);
   }
   if (sub === 'pcls') {
     const plCols = ['mp', 'min', 'gf', 'ast', 'xg', 'xgot', 'xgotmxg', 'gmx', 'sh', 'sot', 'pass', 'passPct', 'xpd', 'lb', 'byp', 'prog', 'kp', 'f3', 'box', 'cross', 'carryProg', 'drbOk', 'recov', 'recovH', 'int', 'tkW', 'aerW', 'duelDPct', 'aerDPct', 'lost', 'foul', 'fouled', 'yc', 'saves'];
