@@ -1798,9 +1798,11 @@ function procInsight(m, rows) {
       if (o.typeId === 16 && qv[28] !== undefined) { // contre son camp
         ev.goals.push({tm: opp(tm), p: null, og: 1, q, min: o.timeMin, a: null, pat: 'jeu', ...pm}); continue;
       }
-      const mk = shotMk[o.id];
+      let mk = shotMk[o.id];
+      // tracking décalé (ex. fin de match) : position du tir à plus de 15 m de celle d'Opta → on garde Opta (position + xG Opta)
+      if (mk && mk.shotLoc && o.x != null && Math.hypot(nx(mk.shotLoc[0]) - o.x * 1.05, ny(mk.shotLoc[1]) - (100 - o.y) * 0.68) > 15) { mk = null; ev.shotFix = (ev.shotFix || 0) + 1; }
       const x = mk ? nx(mk.shotLoc[0]) : r1(o.x * 1.05), y = mk ? ny(mk.shotLoc[1]) : r1((100 - o.y) * 0.68);
-      const shot = {p: pid, tm, q, xg: mk ? (mk.xG || 0) : 0, x, y, g: o.typeId === 16 ? 1 : 0,
+      const shot = {p: pid, tm, q, xg: mk ? (mk.xG || 0) : (qv[321] != null && isFinite(+qv[321]) ? Math.round(+qv[321] * 1000) / 1000 : 0), x, y, g: o.typeId === 16 ? 1 : 0,
         ot: (o.typeId === 16 || (o.typeId === 15 && qv[82] === undefined)) ? 1 : 0, pen: qv[9] !== undefined ? 1 : 0,
         gy: qv[102] != null ? +qv[102] : null, gz: qv[103] != null ? +qv[103] : null, blk: qv[82] !== undefined ? 1 : 0, post: o.typeId === 14 ? 1 : 0,
         min: o.timeMin, rel: (qv[55] !== undefined) ? +qv[55] : null, ast: qv[29] !== undefined,
@@ -4722,6 +4724,7 @@ function qualityChecks(list) {
         // une frappe lointaine de sa moitié arrive ; plusieurs tirs près de son propre but, non
         for (const t of ids) { const sh = m.ev.shots.filter(x => x.tm === t && x.x != null && !x.pen), r = pct(sh, x => x.x >= 52.5), deep = sh.filter(x => x.x < 40).length;
           if (sh.length >= 4 && (r < 70 || deep >= 2)) add('err', m, 'Sens du terrain', `${TNm[t]} : seulement ${fmt(r, 0)} % de ses tirs dans la moitié adverse (${deep} à plus de 65 m du but)`); }
+        if (m.ev.shotFix) add('info', m, 'Tirs', `${m.ev.shotFix} tir(s) mal placé(s) par le tracking (à plus de 15 m de la position Opta) : position et xG Opta utilisés`);
         const CRm = crossList([m], ALLQ, () => true), rc = pct(CRm, e => e.x0 >= 52.5);
         if (CRm.length >= 5 && rc < 85) add('err', m, 'Sens du terrain', `seulement ${fmt(rc, 0)} % des centres partent de la moitié adverse`);
         const badL = (m.ev.loss || []).filter(l => l[5] >= 50).length; if (badL) add('err', m, 'Sens du terrain', `${badL} perte(s) « dans son camp » situées dans le camp adverse`);
