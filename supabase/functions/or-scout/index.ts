@@ -33,6 +33,8 @@ const AF = "https://v3.football.api-sports.io";
 // Ligue 1 = 61, Ligue 2 = 62 chez API-Football ; saison = année de début (2026 pour 2026/27)
 const LEAGUES = [61, 62];
 let quota: { left: number | null; limit: number | null } = { left: null, limit: null };
+// message d'API-Football quand l'abonnement ne couvre pas une saison (offre gratuite)
+const PLAN_RE = /plan|subscription|do not have access/i;
 
 async function af(path: string, params: Record<string, string | number>) {
   const key = Deno.env.get("API_FOOTBALL_KEY");
@@ -66,9 +68,13 @@ async function fetchPlayer(id: number, nSeasons = 4) {
   const sidelined = (await af("/sidelined", { player: id })).response ?? [];
   const trophies = (await af("/trophies", { player: id })).response ?? [];
   const seasonsAll: number[] = ((await af("/players/seasons", { player: id })).response ?? []).map(Number).sort((a: number, b: number) => b - a);
-  const seasons: Record<string, unknown[]> = {};
-  for (const s of seasonsAll.slice(0, nSeasons)) {
-    const r = (await af("/players", { id, season: s })).response?.[0];
+  const seasons: Record<string, unknown[]> = {}, locked: number[] = [];
+  for (const s of seasonsAll.slice(0, nSeasons + 3)) {
+    if (Object.keys(seasons).length >= nSeasons) break;
+    // l'offre gratuite d'API-Football ne donne pas accès à toutes les saisons : on passe à la suivante
+    let r: any;
+    try { r = (await af("/players", { id, season: s })).response?.[0]; }
+    catch (e) { if (PLAN_RE.test((e as Error).message)) { locked.push(s); continue; } throw e; }
     seasons[s] = (r?.statistics ?? []).map((st: any) => ({
       team: st.team?.name, teamId: st.team?.id, league: st.league?.name, country: st.league?.country, leagueId: st.league?.id,
       apps: st.games?.appearences ?? 0, starts: st.games?.lineups ?? 0, min: st.games?.minutes ?? 0, pos: st.games?.position ?? null,
@@ -80,11 +86,13 @@ async function fetchPlayer(id: number, nSeasons = 4) {
   let injuries: unknown[] = [];
   if (seasonsAll.length) {
     const cur = seasonsAll[0];
-    injuries = ((await af("/injuries", { player: id, season: cur })).response ?? []).slice(-10).map((x: any) => ({
-      type: x.player?.type, reason: x.player?.reason, date: x.fixture?.date, team: x.team?.name, league: x.league?.name,
-    }));
+    try {
+      injuries = ((await af("/injuries", { player: id, season: cur })).response ?? []).slice(-10).map((x: any) => ({
+        type: x.player?.type, reason: x.player?.reason, date: x.fixture?.date, team: x.team?.name, league: x.league?.name,
+      }));
+    } catch (e) { if (!PLAN_RE.test((e as Error).message)) throw e; }
   }
-  return { profile, transfers, sidelined, trophies, seasons, seasonsAll, injuries, fetched_at: new Date().toISOString() };
+  return { profile, transfers, sidelined, trophies, seasons, seasonsAll, locked, injuries, fetched_at: new Date().toISOString() };
 }
 
 Deno.serve(async (req) => {
@@ -113,15 +121,33 @@ Deno.serve(async (req) => {
         if (!parts.length) return json({ error: "Nom trop court pour la recherche." }, 400);
         const q = parts[parts.length - 1];
         const found = new Map<number, any>();
-        for (const s of [season, season - 1]) {
-          for (const lg of LEAGUES) {
-            const rows = await afAll("/players", { league: lg, season: s, search: q }, 1);
-            for (const r of rows as any[]) {
-              const p = r.player, st = (r.statistics || [])[0] || {};
-              if (!found.has(p.id)) found.set(p.id, { id: p.id, name: p.name, firstname: p.firstname, lastname: p.lastname, birth: p.birth?.date ?? null, nationality: p.nationality, age: p.age, team: st.team?.name ?? null, league: st.league?.name ?? null, season: s });
+        let planLimited = false;
+        // 1) joueurs de Ligue 1 / Ligue 2 de la saison (et de la précédente) portant ce nom
+        try {
+          for (const s of [season, season - 1]) {
+            for (const lg of LEAGUES) {
+              const rows = await afAll("/players", { league: lg, season: s, search: q }, 1);
+              for (const r of rows as any[]) {
+                const p = r.player, st = (r.statistics || [])[0] || {};
+                if (!found.has(p.id)) found.set(p.id, { id: p.id, name: p.name, firstname: p.firstname, lastname: p.lastname, birth: p.birth?.date ?? null, nationality: p.nationality, age: p.age, team: st.team?.name ?? null, league: st.league?.name ?? null, season: s });
+              }
             }
+            if (found.size) break;
           }
-          if (found.size) break;
+        } catch (e) { if (!PLAN_RE.test((e as Error).message)) throw e; planLimited = true; }
+        // 2) offre gratuite (saisons récentes inaccessibles) : recherche dans tous les profils, puis clubs des meilleurs candidats
+        if (!found.size) {
+          const rows = await afAll("/players/profiles", { search: q }, 1);
+          const cand = (rows as any[]).map((r) => r.player).filter(Boolean)
+            .map((p: any) => ({ p, sc: parts.reduce((t, x) => t + (norm(`${p.firstname} ${p.lastname} ${p.name}`).includes(x) ? 1 : 0), 0) }))
+            .sort((a, b) => b.sc - a.sc).slice(0, 4);
+          for (const { p } of cand) {
+            let team = null, last = null;
+            try { const tm = (await af("/players/teams", { player: p.id })).response ?? [];
+              const best = tm.map((t: any) => ({ name: t.team?.name, y: Math.max(...(t.seasons || [0])) })).sort((a: any, b: any) => b.y - a.y)[0];
+              if (best) { team = best.name; last = best.y; } } catch { /* ignore */ }
+            found.set(p.id, { id: p.id, name: p.name, firstname: p.firstname, lastname: p.lastname, birth: p.birth?.date ?? null, nationality: p.nationality, age: p.age, team, league: null, season: last });
+          }
         }
         // tri : nom le plus proche, puis club du dashboard
         const want = norm(name), club = norm(String(body.team || ""));
@@ -129,7 +155,7 @@ Deno.serve(async (req) => {
           let sc = 0; for (const p of parts) if (full.includes(p) || nm.includes(p)) sc += 2; if (full === want || nm === want) sc += 3;
           if (club && c.team && (norm(c.team).includes(club) || club.includes(norm(c.team)))) sc += 2; return sc; };
         const list = [...found.values()].map((c) => ({ ...c, score: score(c) })).sort((a, b) => b.score - a.score).slice(0, 8);
-        return json({ candidates: list, quota });
+        return json({ candidates: list, quota, planLimited });
       }
       // Associer un joueur du dashboard à une fiche API-Football, puis récupérer ses données
       case "link": {
