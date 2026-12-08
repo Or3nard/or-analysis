@@ -326,6 +326,21 @@ details.det{padding:12px 16px}details.det summary{cursor:pointer;font-size:14px}
 .h2h-side .nm{font-size:17px;font-weight:700}
 .h2h-side .meta{font-size:12.5px;color:var(--text-3)}
 .h2h-vs{align-self:center;font-weight:800;color:var(--text-3);font-size:15px}
+.sc-side{align-self:start}
+.sc-list{max-height:72vh;overflow:auto;border-top:1px solid var(--grid);margin-top:8px}
+.sc-it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 6px;border-bottom:1px solid var(--grid);cursor:pointer;font-size:13px}
+.sc-it:hover{background:var(--surface-2)}.sc-it.on{background:var(--surface-2);box-shadow:inset 3px 0 0 var(--s1)}
+.sc-it small{color:var(--text-3)}.sc-dot{width:8px;height:8px;border-radius:50%;background:var(--grid);flex:none}.sc-dot.ok{background:#2e7d32}
+.sc-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px}
+.sc-head h2{font-size:22px;margin:0}.sc-meta{color:var(--text-2);font-size:13px;margin-top:4px}
+.sc-sec{margin-top:18px}.sc-sec h3{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.sc-tl{position:relative;margin-left:8px;border-left:2px solid var(--grid);padding-left:16px}
+.sc-tl>div{position:relative;padding:6px 0;font-size:13px}.sc-tl>div::before{content:"";position:absolute;left:-22px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--s1)}
+.sc-tl b{font-variant-numeric:tabular-nums}.sc-tag{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--surface-2);font-size:11.5px;margin-left:6px}
+.sc-cand{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--grid);font-size:13px}
+.sc-form{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:8px}.sc-form label{display:flex;flex-direction:column;font-size:12px;color:var(--text-2);gap:3px}
+.sc-form input{padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
+.sc-msg{padding:8px 12px;border-radius:8px;background:var(--surface-2);font-size:13px;margin:8px 0}.sc-msg.err{background:#fdecea;color:#a12622}
 .why-wrap{display:grid;grid-template-columns:1fr minmax(300px,380px) 1fr;gap:16px;align-items:start}
 @media(max-width:1100px){.why-wrap{grid-template-columns:1fr}}
 .why-side{border:1px solid var(--border);border-radius:12px;padding:14px;border-top:4px solid var(--c)}
@@ -453,6 +468,7 @@ input.j{width:64px}
     <button role="tab" data-tab="tac" aria-selected="false">Analyse tactique</button>
     <button role="tab" data-tab="phy" aria-selected="false">Physique</button>
     <button role="tab" data-tab="rep" aria-selected="false">Rapports</button>
+    <button role="tab" data-tab="scout" aria-selected="false">Scouting</button>
     <button role="tab" data-tab="data" aria-selected="true">Données</button>
     <button role="tab" data-tab="acc" aria-selected="false" hidden>Comptes</button>
   </nav>
@@ -998,6 +1014,20 @@ input.j{width:64px}
 </section>
 
 <!-- ============ COMPTES (Master) ============ -->
+<section class="panel" id="panel-scout">
+  <div class="grid">
+    <div class="card c4 sc-side">
+      <div class="card-head"><div><h2>Joueurs</h2><p class="sub" id="scSideSub">Choisissez un joueur pour voir sa fiche scouting.</p></div></div>
+      <input type="search" id="scSearch" class="search" placeholder="Rechercher un joueur ou un club…" style="width:100%;margin-bottom:8px">
+      <div class="chips" id="scShow"><button class="chip" data-v="all" aria-pressed="true">Tous</button><button class="chip" data-v="linked" aria-pressed="false">Associés</button><button class="chip" data-v="todo" aria-pressed="false">À associer</button></div>
+      <div id="scList" class="sc-list"></div>
+    </div>
+    <div class="card c8">
+      <div id="scBody"><div class="empty"><b>Aucun joueur choisi</b>Sélectionnez un joueur dans la liste.</div></div>
+    </div>
+  </div>
+</section>
+
 <section class="panel" id="panel-acc">
   <div class="grid">
     <div class="card c4">
@@ -6343,6 +6373,7 @@ function render(healing) {
     else if (S.tab === 'phy') renderPhysical();
     else if (S.tab === 'rep') renderReport();
     else if (S.tab === 'acc' && !ACC.loaded) loadAccounts();
+    else if (S.tab === 'scout') renderScout();
   } catch (e) { showRenderError(e); }
   renderData();
   healCharts();
@@ -7476,6 +7507,146 @@ function startApp() {
   (btn && !btn.hidden ? btn : document.querySelector('nav.tabs button[data-tab="data"]')).click();
 }
 
+/* =====================================================================
+   Scouting : transferts, absences et matchs joués (API-Football via la fonction or-scout),
+   valeurs marchandes saisies à la main, et nos propres données (physique, explosivité)
+   ===================================================================== */
+const SCOUT = {loaded: false, loading: false, rows: {}, values: [], sel: null, show: 'all', q: '', cand: null, msg: null, busy: false};
+async function scoutCall(body) {
+  const {data, error} = await Cloud.sb.functions.invoke('or-scout', {body});
+  if (error) {
+    let msg = error.message || 'Erreur';
+    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
+    if (/Failed to send|FunctionsFetchError|not found|404/i.test(msg + (error.name || ''))) msg = 'Le module Scouting n’est pas installé sur Supabase (voir README, étape « Scouting »).';
+    throw new Error(msg);
+  }
+  if (data && data.error) throw new Error(data.error);
+  return data;
+}
+async function scoutLoad(force) {
+  if (!CLOUD || !Cloud.sb || SCOUT.loading || (SCOUT.loaded && !force)) return;
+  SCOUT.loading = true;
+  try {
+    const a = await Cloud.sb.from('scout_players').select('ssi_id,af_id,name,data,updated_at');
+    if (a.error) throw a.error;
+    SCOUT.rows = {}; for (const r of a.data || []) SCOUT.rows[r.ssi_id] = r;
+    const b = await Cloud.sb.from('scout_values').select('id,ssi_id,date,value_eur,source').order('date');
+    if (b.error) throw b.error;
+    SCOUT.values = b.data || [];
+    SCOUT.loaded = true; SCOUT.err = null;
+  } catch (e) { SCOUT.err = /relation|does not exist|schema cache/i.test(e.message || '') ? 'Les tables du Scouting ne sont pas encore créées sur Supabase (voir README, étape « Scouting » : scouting.sql).' : (e.message || String(e)); SCOUT.loaded = true; }
+  SCOUT.loading = false; renderScout();
+}
+const scDate = v => { if (!v) return null; let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v); if (m) return new Date(+m[1], m[2] - 1, +m[3]);
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(v); if (m) return new Date(m[3].length === 2 ? 2000 + +m[3] : +m[3], m[2] - 1, +m[1]); const d = new Date(v); return isNaN(d) ? null : d; };
+const scFmtD = d => d ? d.toLocaleDateString('fr-FR', {day: '2-digit', month: 'short', year: 'numeric'}) : '—';
+const scSeason = y => `${y}/${String((+y + 1) % 100).padStart(2, '0')}`;
+const scEur = v => v == null ? '—' : v >= 1e6 ? fmt(v / 1e6, v >= 1e7 ? 0 : 1) + ' M€' : fmt(v / 1e3, 0) + ' k€';
+// absences : durée en jours (absence en cours = jusqu'à aujourd'hui), par saison (1er juillet → 30 juin)
+function scAbs(sid) {
+  const now = new Date(), L = (sid || []).map(x => { const a = scDate(x.start), b = scDate(x.end) || now; return a ? {type: x.type || 'Absence', a, b, open: !scDate(x.end), d: Math.max(1, Math.round((b - a) / 864e5) + 1)} : null; }).filter(Boolean).sort((x, y) => y.a - x.a);
+  const yr = d => d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1, by = {};
+  for (const x of L) { const k = yr(x.a); (by[k] || (by[k] = {n: 0, d: 0})); by[k].n++; by[k].d += x.d; }
+  const y12 = new Date(now - 365 * 864e5), d12 = L.reduce((t, x) => t + (x.b < y12 ? 0 : Math.round((x.b - Math.max(x.a, y12)) / 864e5) + 1), 0);
+  return {L, by, d12, n12: L.filter(x => x.b >= y12).length, open: L.find(x => x.open && x.b >= now - 864e5) || null};
+}
+function renderScout() {
+  const PI = playerInfo(), TN = teamNames(), C = teamCodes();
+  if (CLOUD && !SCOUT.loaded) { scoutLoad(); }
+  // liste des joueurs
+  const q = norm0(SCOUT.q), all = Object.entries(PI).map(([id, p]) => ({id, name: p.name, tid: p.team, pos: p.pos, linked: !!(SCOUT.rows[id] && SCOUT.rows[id].af_id)}))
+    .filter(r => r.name && (!S.f.team || r.tid === S.f.team) && (!q || norm0(r.name + ' ' + (TN[r.tid] || '') + ' ' + (C[r.tid] || '')).includes(q)) && (SCOUT.show === 'all' || (SCOUT.show === 'linked') === r.linked))
+    .sort((a, b) => b.linked - a.linked || (TN[a.tid] || '').localeCompare(TN[b.tid] || '') || a.name.localeCompare(b.name));
+  const nL = Object.values(SCOUT.rows).filter(r => r.af_id).length;
+  $('#scSideSub').textContent = `${all.length} joueur(s) · ${nL} associé(s) à API-Football${S.f.team ? ' · filtre équipe actif' : ''}`;
+  $('#scList').innerHTML = all.slice(0, 400).map(r => `<div class="sc-it${r.id === SCOUT.sel ? ' on' : ''}" data-scp="${esc(r.id)}"><span><b>${esc(r.name)}</b><br><small>${esc(TN[r.tid] || '')}</small></span><span class="sc-dot${r.linked ? ' ok' : ''}" title="${r.linked ? 'Associé' : 'Pas encore associé'}"></span></div>`).join('') || '<div class="empty">Aucun joueur</div>';
+  document.querySelectorAll('#scShow .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === SCOUT.show));
+  const B = $('#scBody');
+  if (!CLOUD && !SCOUT.mock) { B.innerHTML = '<div class="empty"><b>Scouting disponible avec les comptes en ligne</b>Les données de transferts, de blessures et de matchs viennent d’API-Football via le serveur Supabase.</div>'; return; }
+  if (SCOUT.err) { B.innerHTML = `<div class="sc-msg err">${esc(SCOUT.err)}</div>`; return; }
+  const pid = SCOUT.sel; if (!pid || !PI[pid]) { B.innerHTML = '<div class="empty"><b>Aucun joueur choisi</b>Sélectionnez un joueur dans la liste.</div>'; return; }
+  const p = PI[pid], row = SCOUT.rows[pid], D = row && row.data, M = S.role === 'master', msg = SCOUT.msg ? `<div class="sc-msg${SCOUT.msg.err ? ' err' : ''}">${SCOUT.msg.t}</div>` : '';
+  const pr = D && D.profile || {}, age = pr.age, birth = pr.birth && pr.birth.date ? scDate(pr.birth.date) : null;
+  const meta = [TN[p.team], pr.position || p.pos, age ? `${age} ans${birth ? ' (' + scFmtD(birth) + ')' : ''}` : '', pr.nationality, pr.height].filter(Boolean).map(esc).join(' · ');
+  const btns = M ? (row && row.af_id ? `<button class="btn" data-scact="refresh"${SCOUT.busy ? ' disabled' : ''}>Mettre à jour</button> <button class="btn" data-scact="search"${SCOUT.busy ? ' disabled' : ''}>Changer l’association</button>` : `<button class="btn primary" data-scact="search"${SCOUT.busy ? ' disabled' : ''}>Chercher sur API-Football</button>`) : '';
+  let h = `<div class="sc-head"><div><h2>${esc(p.name)}</h2><div class="sc-meta">${meta}</div>${row && row.updated_at ? `<div class="sc-meta" style="font-size:12px">Données API-Football du ${fmtDate(row.updated_at)}${row.af_id ? ` · fiche n° ${row.af_id}` : ''}</div>` : ''}</div><div>${btns}</div></div>${msg}`;
+  if (SCOUT.cand && SCOUT.cand.pid === pid) h += `<div class="sc-sec"><h3>Quelle fiche correspond à ${esc(p.name)} ?</h3>${SCOUT.cand.list.length ? SCOUT.cand.list.map(c => `<div class="sc-cand"><span><b>${esc(c.firstname || '')} ${esc(c.lastname || c.name)}</b> · ${esc(c.team || '?')} <small class="muted">(${esc(c.league || '')} ${scSeason(c.season)})</small><br><small class="muted">${c.birth ? 'né le ' + scFmtD(scDate(c.birth)) + ' · ' : ''}${esc(c.nationality || '')}</small></span><button class="btn" data-scact="link" data-af="${c.id}" data-afn="${esc(c.name)}">Associer</button></div>`).join('') : '<div class="empty">Aucune fiche trouvée en Ligue 1 / Ligue 2 sur les deux dernières saisons.</div>'}<p class="note">Vérifiez la date de naissance et le club avant d’associer : l’association sert ensuite pour toutes les mises à jour.</p></div>`;
+  if (!D) { B.innerHTML = h + (row ? '' : `<div class="empty"><b>Joueur pas encore associé à API-Football</b>${M ? 'Cliquez sur « Chercher sur API-Football » pour retrouver sa fiche.' : 'Un compte Master doit l’associer.'}</div>`) + scOwnHTML(pid) + scValuesHTML(pid, M); scValuesChart(pid); return; }
+  // 1. Disponibilité
+  const A = scAbs(D.sidelined), seasons = Object.keys(D.seasons || {}).sort((a, b) => b - a);
+  const minBy = {}; seasons.forEach(y => minBy[y] = (D.seasons[y] || []).reduce((t, x) => t + (x.min || 0), 0));
+  const tile = (l, v, sub, c) => `<div class="dng-t"><span>${l}</span><b${c ? ` style="color:${c}"` : ''}>${v}</b><small>${sub || '&nbsp;'}</small></div>`;
+  const inj = (D.injuries || []).slice().sort((a, b) => (scDate(b.date) || 0) - (scDate(a.date) || 0))[0];
+  h += `<div class="sc-sec"><h3>Disponibilité</h3><div class="pt-row">${tile('Statut', A.open ? 'Absent' : 'Disponible', A.open ? `${esc(A.open.type)} depuis le ${scFmtD(A.open.a)}` : inj ? `dernière alerte : ${esc(inj.type || '')} (${esc(inj.reason || '')}), ${scFmtD(scDate(inj.date))}` : 'aucune absence en cours', A.open ? '#c62828' : '#2e7d32')}${tile('Jours d’absence', fmt(A.d12, 0), '12 derniers mois')}${tile('Absences', fmt(A.n12, 0), '12 derniers mois')}${tile('Absences au total', fmt(A.L.length, 0), `${fmt(A.L.reduce((t, x) => t + x.d, 0), 0)} jours en tout`)}</div>
+    ${Object.keys(A.by).length ? `<div style="height:200px;position:relative;margin-top:10px"><canvas id="chScAbs"></canvas></div>` : ''}
+    ${A.L.length ? `<details class="cpc"><summary>Détail des absences (${A.L.length})</summary><table class="gkz ptz"><tr><th class="txt">Motif</th><th>Début</th><th>Fin</th><th>Jours</th></tr>${A.L.map(x => `<tr><td class="txt">${esc(x.type)}</td><td>${scFmtD(x.a)}</td><td>${x.open ? 'en cours' : scFmtD(x.b)}</td><td><b>${x.d}</b></td></tr>`).join('')}</table></details>` : '<p class="note">Aucune absence enregistrée par API-Football.</p>'}</div>`;
+  // 2. Matchs joués
+  const sRows = seasons.flatMap(y => (D.seasons[y] || []).filter(x => x.apps || x.min).map(x => ({y, ...x})));
+  h += `<div class="sc-sec"><h3>Matchs joués <small class="muted" style="font-weight:400">(${seasons.length} dernières saisons)</small></h3>
+    ${seasons.length ? `<div style="height:200px;position:relative"><canvas id="chScMin"></canvas></div>` : ''}
+    ${sRows.length ? `<table class="gkz ptz"><tr><th class="txt">Saison</th><th class="txt">Club</th><th class="txt">Compétition</th><th>Matchs</th><th>Titulaire</th><th>Minutes</th><th>Buts</th><th>Passes D</th><th>Note</th></tr>${sRows.map(x => `<tr><td class="txt">${scSeason(x.y)}</td><td class="txt">${esc(x.team || '')}</td><td class="txt">${esc(x.league || '')}${x.country ? ` <small class="muted">${esc(x.country)}</small>` : ''}</td><td>${x.apps}</td><td>${x.starts}</td><td><b>${fmt(x.min, 0)}</b></td><td>${x.goals || 0}</td><td>${x.assists || 0}</td><td>${x.rating ? fmt(x.rating, 2) : '—'}</td></tr>`).join('')}</table>` : '<div class="empty">Aucun match enregistré.</div>'}</div>`;
+  // 3. Transferts
+  const T = (D.transfers || []).map(t => ({...t, d: scDate(t.date)})).sort((a, b) => (b.d || 0) - (a.d || 0));
+  const ty = v => !v || v === 'N/A' ? '' : /loan|prêt/i.test(v) ? 'Prêt' : /free/i.test(v) ? 'Libre' : /back from loan|return/i.test(v) ? 'Retour de prêt' : v;
+  h += `<div class="sc-sec"><h3>Transferts</h3>${T.length ? `<div class="sc-tl">${T.map(t => `<div><b>${scFmtD(t.d)}</b> · ${esc(t.teams && t.teams.out ? t.teams.out.name : '?')} → <b>${esc(t.teams && t.teams.in ? t.teams.in.name : '?')}</b>${ty(t.type) ? `<span class="sc-tag">${esc(ty(t.type))}</span>` : ''}</div>`).join('')}</div>` : '<div class="empty">Aucun transfert enregistré.</div>'}</div>`;
+  // 4. Trophées
+  const TR = (D.trophies || []).filter(x => /winner|1st|vainqueur|champion/i.test(x.place || ''));
+  if (TR.length) h += `<div class="sc-sec"><h3>Titres</h3><div class="chips" style="flex-wrap:wrap">${TR.map(x => `<span class="chip" style="cursor:default">${esc(x.league)} ${esc(x.season || '')}</span>`).join('')}</div></div>`;
+  B.innerHTML = h + scOwnHTML(pid) + scValuesHTML(pid, M);
+  // graphiques
+  const ys = Object.keys(A.by).sort();
+  if (ys.length) chart('chScAbs', {type: 'bar', data: {labels: ys.map(scSeason), datasets: [{label: 'Jours d’absence', data: ys.map(y => A.by[y].d), backgroundColor: '#c62828cc', borderRadius: 4}]},
+    options: {plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => `${c.raw} jours · ${A.by[ys[c.dataIndex]].n} absence(s)`}}}, scales: {y: {beginAtZero: true, title: {display: true, text: 'jours'}, grid: {color: css('--grid')}}, x: {grid: {display: false}}}}});
+  const sy = seasons.slice().reverse();
+  if (sy.length) chart('chScMin', {type: 'bar', data: {labels: sy.map(scSeason), datasets: [{label: 'Minutes jouées', data: sy.map(y => minBy[y]), backgroundColor: color4(css('--s1'), .75), borderRadius: 4}]},
+    options: {plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => `${fmt(c.raw, 0)} min`}}}, scales: {y: {beginAtZero: true, title: {display: true, text: 'minutes'}, grid: {color: css('--grid')}}, x: {grid: {display: false}}}}});
+  scValuesChart(pid);
+}
+// nos données sur la période filtrée : temps de jeu, physique, explosivité
+function scOwnHTML(pid) {
+  const ms = Object.values(S.matches).filter(m => m.players && m.players[pid]), P = ms.length ? aggPhys(ms).P[pid] : null, AS = asOf(ms, pid), VS = spdOf(ms, pid);
+  if (!P) return '';
+  const tile = (l, v, sub) => `<div class="dng-t"><span>${l}</span><b>${v}</b><small>${sub || '&nbsp;'}</small></div>`;
+  return `<div class="sc-sec"><h3>Nos données <small class="muted" style="font-weight:400">(${ms.length} match(s) importé(s))</small> <button class="btn" data-scact="phy" style="margin-left:auto">Ouvrir la fiche physique</button></h3><div class="pt-row">
+    ${tile('Minutes', fmt(P.time / 60, 0), `${P.mp} match(s)`)}${tile('Distance', fmt(val(PHY, 'dist', P, 'p90') / 1000, 2) + ' km', 'par 90 min')}${tile('> 25 km/h', fmt(val(PHY, 'spr', P, 'p90'), 0) + ' m', 'par 90 min')}${tile('Vitesse max', fmt(P.vmax, 1) + ' km/h', '')}
+    ${tile('A0', AS.ok ? fmt(AS.A0, 2) + ' m/s²' : '—', AS.ok ? `S0 ${fmt(AS.S0, 1)} km/h` : 'profil pas assez fiable')}${tile(`→ ${VS.thr} km/h`, VS.ok ? fmt(VS.d30, 1) + ' m' : '—', `${VS.L.length} course(s) propre(s)`)}</div></div>`;
+}
+function scValuesHTML(pid, M) {
+  const V = SCOUT.values.filter(v => v.ssi_id === pid).sort((a, b) => a.date < b.date ? -1 : 1);
+  return `<div class="sc-sec"><h3>Valeur marchande <small class="muted" style="font-weight:400">(saisie manuelle)</small></h3>
+    ${V.length ? `<div style="height:200px;position:relative"><canvas id="chScVal"></canvas></div><table class="gkz ptz"><tr><th class="txt">Date</th><th>Valeur</th><th class="txt">Source</th>${M ? '<th></th>' : ''}</tr>${V.slice().reverse().map(v => `<tr><td class="txt">${scFmtD(scDate(v.date))}</td><td><b>${scEur(+v.value_eur)}</b></td><td class="txt">${esc(v.source || '')}</td>${M ? `<td><button class="btn" data-scact="delval" data-id="${v.id}" title="Supprimer cette valeur">×</button></td>` : ''}</tr>`).join('')}</table>` : '<p class="note">Aucune valeur saisie.</p>'}
+    ${M ? `<form class="sc-form" id="scValForm"><label>Date<input type="date" id="scValD" required value="${new Date().toISOString().slice(0, 10)}"></label><label>Valeur (M€)<input type="number" id="scValV" min="0" step="0.1" required style="width:110px"></label><label>Source<input type="text" id="scValS" placeholder="ex. Transfermarkt, CIES, estimation interne" style="width:240px"></label><button class="btn primary" type="submit">Ajouter</button></form>` : ''}</div>`;
+}
+function scValuesChart(pid) {
+  const V = SCOUT.values.filter(v => v.ssi_id === pid).sort((a, b) => a.date < b.date ? -1 : 1); if (!V.length || !$('#chScVal')) return;
+  chart('chScVal', {type: 'line', data: {labels: V.map(v => scFmtD(scDate(v.date))), datasets: [{label: 'Valeur (M€)', data: V.map(v => +v.value_eur / 1e6), borderColor: css('--s1'), backgroundColor: css('--s1'), tension: .2, pointRadius: 4}]},
+    options: {plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => scEur(c.raw * 1e6)}}}, scales: {y: {beginAtZero: true, title: {display: true, text: 'M€'}, grid: {color: css('--grid')}}, x: {grid: {display: false}}}}});
+}
+const norm0 = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+async function scAction(act, el) {
+  const pid = SCOUT.sel, PI = playerInfo(), p = PI[pid], TN = teamNames();
+  if (act === 'phy') { S.f.player = pid; document.querySelector('nav.tabs button[data-tab="phy"]').click(); return; }
+  SCOUT.busy = true; SCOUT.msg = {t: act === 'search' ? 'Recherche sur API-Football…' : act === 'delval' ? 'Suppression…' : 'Récupération des données (une dizaine d’appels à l’API)…'}; renderScout();
+  try {
+    if (act === 'search') { const r = await scoutCall({action: 'search', name: p.name, team: TN[p.team] || '', season: +String(S.season || '').slice(0, 4) || new Date().getFullYear()}); SCOUT.cand = {pid, list: r.candidates || []}; SCOUT.msg = r.quota && r.quota.left != null ? {t: `${r.candidates.length} fiche(s) trouvée(s) · ${r.quota.left} appel(s) restant(s) aujourd’hui`} : null; }
+    else if (act === 'link' || act === 'refresh') { const r = await scoutCall(act === 'link' ? {action: 'link', ssi_id: pid, af_id: +el.dataset.af, name: p.name} : {action: 'refresh', ssi_id: pid});
+      SCOUT.rows[pid] = {...(SCOUT.rows[pid] || {}), ssi_id: pid, af_id: act === 'link' ? +el.dataset.af : SCOUT.rows[pid].af_id, name: p.name, data: r.data, updated_at: new Date().toISOString()}; SCOUT.cand = null;
+      SCOUT.msg = {t: `Données à jour${r.quota && r.quota.left != null ? ` · ${r.quota.left} appel(s) restant(s) aujourd’hui` : ''}`}; }
+    else if (act === 'delval') { const {error} = await Cloud.sb.from('scout_values').delete().eq('id', +el.dataset.id); if (error) throw error; SCOUT.values = SCOUT.values.filter(v => v.id !== +el.dataset.id); SCOUT.msg = null; }
+  } catch (e) { SCOUT.msg = {t: esc(e.message || String(e)), err: 1}; }
+  SCOUT.busy = false; renderScout();
+}
+document.addEventListener('click', e => {
+  const it = e.target.closest && e.target.closest('[data-scp]'); if (it) { SCOUT.sel = it.dataset.scp; SCOUT.msg = null; renderScout(); return; }
+  const b = e.target.closest && e.target.closest('[data-scact]'); if (b) { scAction(b.dataset.scact, b); return; }
+  const c = e.target.closest && e.target.closest('#scShow .chip'); if (c) { SCOUT.show = c.dataset.v; renderScout(); }
+});
+document.addEventListener('input', e => { if (e.target.id === 'scSearch') { SCOUT.q = e.target.value; renderScout(); } });
+document.addEventListener('submit', async e => { if (e.target.id !== 'scValForm') return; e.preventDefault();
+  const pid = SCOUT.sel, row = {ssi_id: pid, date: $('#scValD').value, value_eur: Math.round(+$('#scValV').value * 1e6), source: $('#scValS').value.trim() || null};
+  try { const {data, error} = await Cloud.sb.from('scout_values').insert(row).select('id,ssi_id,date,value_eur,source').single(); if (error) throw error; SCOUT.values.push(data); SCOUT.msg = null; }
+  catch (err) { SCOUT.msg = {t: esc(err.message || String(err)), err: 1}; }
+  renderScout(); });
 /* ---------- Gestion des comptes (Master) ---------- */
 const ACC = {loaded: false, users: [], me: null};
 async function adminCall(body) {

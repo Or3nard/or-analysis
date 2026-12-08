@@ -46,6 +46,20 @@ Tous les autres comptes se gèrent ensuite depuis l'onglet **Comptes** du dashbo
 ### 4. GitHub Pages
 Dépôt → **Settings → Pages** → *Source* : `Deploy from a branch`, branche `main`, dossier `/ (root)`.
 
+### 5. Scouting (facultatif) : transferts, blessures, matchs joués
+L'onglet **Scouting** récupère pour chaque joueur son historique de transferts, ses absences (blessures, suspensions),
+ses matchs joués par saison et ses titres via [API-Football](https://www.api-football.com). Les valeurs marchandes se saisissent à la main.
+1. **SQL Editor** → coller le contenu de [`scouting.sql`](scouting.sql) → **Run**.
+2. Créer un compte sur <https://dashboard.api-football.com> et copier sa clé API (l'offre gratuite suffit pour tester ; elle est limitée en nombre d'appels par jour).
+3. Supabase → **Edge Functions → Secrets** → **Add new secret** : nom `API_FOOTBALL_KEY`, valeur = la clé API.
+   La clé reste sur le serveur : elle n'apparaît jamais dans le site.
+4. **Edge Functions → Deploy a new function → Via Editor** : nom `or-scout` (exactement), code =
+   [`supabase/functions/or-scout/index.ts`](supabase/functions/or-scout/index.ts) → **Deploy function**,
+   puis désactiver **Enforce JWT verification** comme pour `or-admin`.
+5. Dans le dashboard, onglet **Scouting** : choisir un joueur → **Chercher sur API-Football** → **Associer** la bonne fiche
+   (vérifier la date de naissance et le club). Une association ou une mise à jour coûte une dizaine d'appels à l'API.
+   Seuls les Masters peuvent associer, mettre à jour et saisir des valeurs ; tous les comptes consultent.
+
 ## Gérer les utilisateurs
 Dans le dashboard, onglet **Comptes** (visible uniquement par les Masters) :
 - **Ajouter un membre** : e-mail + mot de passe provisoire (bouton « Générer ») + rôle **Lecture** ou **Master**.
