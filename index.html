@@ -4795,7 +4795,7 @@ function qualityChecks(list) {
               else if (sd.some(x => x > vm + 1)) why = 'vitesse à un palier supérieure à la vitesse max de la course';
               if (why) { nb++; if (nb <= 3) add('warn', m, 'Explosivité', `${nmOf(pid)} : course incohérente (${why})`); } }
             // vitesse lissée du tracking (explosivité) vs vitesse officielle Second Spectrum : quelques km/h d'écart sont normaux, au-delà de 5 km/h c'est suspect
-            const ph = PH.P[pid], dv = ph && sp.vm ? Math.abs(sp.vm - ph.vmax) : 0; if (ph && ph.time > 900 && dv > 5) add('warn', m, 'Explosivité', `${nmOf(pid)} : vitesse max ${fmt(sp.vm, 1)} km/h au tracking pour ${fmt(ph.vmax, 1)} km/h dans le fichier physique`);
+            const ph = PH.P[pid], dv = ph && sp.vm ? Math.abs(sp.vm - ph.vmax) : 0; if (ph && ph.time > 900 && dv > 5) add(m.ev && m.ev.shotFix ? 'info' : 'warn', m, 'Explosivité', `${nmOf(pid)} : vitesse max ${fmt(sp.vm, 1)} km/h au tracking pour ${fmt(ph.vmax, 1)} km/h dans le fichier physique${m.ev && m.ev.shotFix ? ' (tracking décalé sur une partie du match, voir « Tirs » ; fichier physique fiable)' : ''}`);
             else if (ph && ph.time > 900 && dv > 2.5) nDv = (nDv || 0) + 1; }
           if (nDv) add('info', m, 'Explosivité', `${nDv} joueur(s) avec 2,5 à 5 km/h d’écart de vitesse max entre le tracking lissé et le fichier physique (normal)`);
           if (nb > 3) add('warn', m, 'Explosivité', `${nb} courses incohérentes au total`); } }
