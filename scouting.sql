@@ -43,3 +43,51 @@ create policy "scout_values_master" on public.scout_values for all to authentica
 grant select, insert, update, delete on public.scout_values to authenticated;
 grant usage, select on sequence public.scout_values_id_seq to authenticated;
 grant select, insert, update, delete on public.scout_values to service_role;
+
+-- 3) Base de joueurs API-Football (championnats entiers synchronisés) : une ligne par joueur API-Football
+create table if not exists public.scout_af (
+  af_id       integer primary key,
+  name        text,
+  firstname   text,
+  lastname    text,
+  birth       date,
+  nationality text,
+  position    text,
+  height      text,
+  team        text,
+  team_id     integer,
+  league      text,
+  league_id   integer,
+  season      integer,
+  seasons     jsonb not null default '{}'::jsonb,   -- { "2024": [ {team, league, apps, starts, min, goals, assists, rating, …} ] }
+  transfers   jsonb,
+  sidelined   jsonb,
+  injuries    jsonb,
+  updated_at  timestamptz default now()
+);
+create index if not exists scout_af_name on public.scout_af (lower(name));
+create index if not exists scout_af_league on public.scout_af (league_id, season);
+alter table public.scout_af enable row level security;
+drop policy if exists "scout_af_read" on public.scout_af;
+create policy "scout_af_read" on public.scout_af for select to authenticated using (true);
+grant select on public.scout_af to authenticated;
+grant select, insert, update, delete on public.scout_af to service_role;
+
+-- 4) Avancement de la synchronisation de chaque championnat / saison (reprise automatique là où le quota s'est arrêté)
+create table if not exists public.scout_sync (
+  key        text primary key,          -- "61-2024"
+  league_id  integer not null,
+  season     integer not null,
+  name       text,
+  country    text,
+  state      jsonb not null default '{}'::jsonb,
+  done       boolean not null default false,
+  players    integer not null default 0,
+  calls      integer not null default 0,
+  updated_at timestamptz default now()
+);
+alter table public.scout_sync enable row level security;
+drop policy if exists "scout_sync_read" on public.scout_sync;
+create policy "scout_sync_read" on public.scout_sync for select to authenticated using (true);
+grant select on public.scout_sync to authenticated;
+grant select, insert, update, delete on public.scout_sync to service_role;

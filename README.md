@@ -47,18 +47,41 @@ Tous les autres comptes se gèrent ensuite depuis l'onglet **Comptes** du dashbo
 Dépôt → **Settings → Pages** → *Source* : `Deploy from a branch`, branche `main`, dossier `/ (root)`.
 
 ### 5. Scouting (facultatif) : transferts, blessures, matchs joués
-L'onglet **Scouting** récupère pour chaque joueur son historique de transferts, ses absences (blessures, suspensions),
-ses matchs joués par saison et ses titres via [API-Football](https://www.api-football.com). Les valeurs marchandes se saisissent à la main.
-1. **SQL Editor** → coller le contenu de [`scouting.sql`](scouting.sql) → **Run**.
-2. Créer un compte sur <https://dashboard.api-football.com> et copier sa clé API (l'offre gratuite suffit pour tester ; elle est limitée en nombre d'appels par jour).
+L'onglet **Scouting** réunit, pour chaque joueur :
+- **nos feuilles de match** (gratuit, saison en cours) : titulaire / entré / banc / absent de la feuille journée par journée, minutes, séries d'absences ;
+- **API-Football** : historique des transferts, absences (blessures, suspensions), forfaits annoncés, matchs joués par saison et par compétition, titres ;
+- **valeurs marchandes** saisies à la main.
+
+Deux façons de remplir les données API-Football :
+- **Base de joueurs** : synchroniser des championnats entiers (environ 60 à 80 appels par championnat et par saison, tous les joueurs d'un coup). C'est la façon la plus économique d'avoir beaucoup de joueurs.
+- **Fiche complète d'un joueur** (« Mettre à jour ») : une dizaine d'appels, ajoute les titres et toutes ses saisons.
+
+Installation :
+1. **SQL Editor** → coller le contenu de [`scouting.sql`](scouting.sql) → **Run** (à relancer après chaque mise à jour du fichier, sans risque).
+2. Créer un compte sur <https://dashboard.api-football.com> et copier sa clé API (offre gratuite : 100 appels par jour et seulement certaines saisons).
 3. Supabase → **Edge Functions → Secrets** → **Add new secret** : nom `API_FOOTBALL_KEY`, valeur = la clé API.
-   La clé reste sur le serveur : elle n'apparaît jamais dans le site.
-4. **Edge Functions → Deploy a new function → Via Editor** : nom `or-scout` (exactement), code =
+4. **Edge Functions → Deploy a new function → Via Editor** : nom `or-scout`, code =
    [`supabase/functions/or-scout/index.ts`](supabase/functions/or-scout/index.ts) → **Deploy function**,
-   puis désactiver **Enforce JWT verification** comme pour `or-admin`.
-5. Dans le dashboard, onglet **Scouting** : choisir un joueur → **Chercher sur API-Football** → **Associer** la bonne fiche
-   (vérifier la date de naissance et le club). Une association ou une mise à jour coûte une dizaine d'appels à l'API.
-   Seuls les Masters peuvent associer, mettre à jour et saisir des valeurs ; tous les comptes consultent.
+   puis désactiver **Verify JWT with legacy secret**. Pour une mise à jour : onglet **Code** de la fonction → remplacer → **Deploy**.
+5. Onglet **Scouting** → **Charger la liste des championnats** → choisir un championnat et une saison → **Synchroniser**.
+   Si le quota du jour est épuisé, **Continuer** le lendemain : la synchronisation reprend au même endroit.
+6. Pour un joueur de nos matchs : **Retrouver sa fiche** cherche d'abord dans la base synchronisée (aucun appel), puis sur API-Football si besoin.
+
+**Synchronisation automatique chaque nuit (facultatif)** : elle poursuit tous les championnats non terminés avec le quota du jour.
+1. Edge Functions → Secrets → ajouter `SCOUT_CRON_SECRET` = un mot de passe long inventé (ex. 30 caractères au hasard).
+2. SQL Editor → coller, en remplaçant `MON_SECRET` par la même valeur, puis **Run** :
+```sql
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.schedule('or-scout-nuit', '17 3 * * *', $$
+  select net.http_post(
+    url := 'https://azxuhcdrhoxyusmayjjn.supabase.co/functions/v1/or-scout',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'MON_SECRET'),
+    body := '{"action":"cron"}'::jsonb,
+    timeout_milliseconds := 150000);
+$$);
+```
+Pour l'arrêter : `select cron.unschedule('or-scout-nuit');`
 
 ## Gérer les utilisateurs
 Dans le dashboard, onglet **Comptes** (visible uniquement par les Masters) :

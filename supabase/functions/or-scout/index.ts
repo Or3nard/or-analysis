@@ -95,18 +95,120 @@ async function fetchPlayer(id: number, nSeasons = 4) {
   return { profile, transfers, sidelined, trophies, seasons, seasonsAll, locked, injuries, fetched_at: new Date().toISOString() };
 }
 
+// ---------------------------------------------------------------------
+// Synchronisation d'un championnat entier (une saison) dans public.scout_af, par étapes :
+// équipes → joueurs et statistiques (20 par appel) → transferts (1 appel par club) → blessures de la saison (1 appel)
+// → historique des absences (20 joueurs par appel). L'avancement est gardé dans public.scout_sync : quand le quota du jour
+// ou le temps est épuisé, on s'arrête et la prochaine synchronisation reprend au même endroit.
+// ---------------------------------------------------------------------
+type Sync = { key: string; league_id: number; season: number; name?: string; country?: string; state: any; done: boolean; players: number; calls: number };
+async function runSync(admin: any, row: Sync, maxCalls: number, t0: number) {
+  const st = row.state = row.state || {}; st.step = st.step || "teams"; st.ids = st.ids || [];
+  let calls = 0;
+  const canGo = () => calls < maxCalls && (quota.left == null || quota.left > 2) && Date.now() - t0 < 110000;
+  const call = async (path: string, params: Record<string, string | number>) => { calls++; return await af(path, params); };
+  const L = row.league_id, Y = row.season;
+  while (!row.done && canGo()) {
+    if (st.step === "teams") {
+      const j = await call("/teams", { league: L, season: Y });
+      st.teams = (j.response || []).map((t: any) => ({ id: t.team?.id, name: t.team?.name })).filter((t: any) => t.id);
+      if (!st.teams.length) throw new Error("Aucune équipe pour ce championnat et cette saison.");
+      st.step = "players"; st.page = 1;
+    } else if (st.step === "players") {
+      const j = await call("/players", { league: L, season: Y, page: st.page });
+      const rows = j.response || [];
+      const ids = rows.map((r: any) => r.player?.id).filter(Boolean);
+      const { data: ex } = ids.length ? await admin.from("scout_af").select("af_id,seasons,season").in("af_id", ids) : { data: [] };
+      const exM = new Map((ex || []).map((r: any) => [r.af_id, r]));
+      const up = rows.map((r: any) => {
+        const p = r.player, old: any = exM.get(p.id) || {}, seasons = { ...(old.seasons || {}) };
+        const stats = (r.statistics || []).map((st2: any) => ({
+          team: st2.team?.name, teamId: st2.team?.id, league: st2.league?.name, country: st2.league?.country, leagueId: st2.league?.id,
+          apps: st2.games?.appearences ?? 0, starts: st2.games?.lineups ?? 0, min: st2.games?.minutes ?? 0, pos: st2.games?.position ?? null,
+          rating: st2.games?.rating ? +st2.games.rating : null, goals: st2.goals?.total ?? 0, assists: st2.goals?.assists ?? 0, yc: st2.cards?.yellow ?? 0, rc: st2.cards?.red ?? 0,
+        }));
+        const keep = (seasons[Y] || []).filter((x: any) => !stats.some((n: any) => n.teamId === x.teamId && n.leagueId === x.leagueId));
+        seasons[Y] = [...keep, ...stats];
+        const main = stats.filter((x: any) => x.leagueId === L).sort((a: any, b: any) => b.min - a.min)[0] || stats[0] || {};
+        const o: any = { af_id: p.id, name: p.name, firstname: p.firstname, lastname: p.lastname, birth: p.birth?.date || null, nationality: p.nationality, height: p.height, seasons, updated_at: new Date().toISOString() };
+        if (!old.season || Y >= old.season) Object.assign(o, { position: main.pos ?? null, team: main.team ?? null, team_id: main.teamId ?? null, league: main.league ?? null, league_id: main.leagueId ?? null, season: Y });
+        return o;
+      });
+      if (up.length) { const { error } = await admin.from("scout_af").upsert(up); if (error) throw error; }
+      for (const id of ids) if (!st.ids.includes(id)) st.ids.push(id);
+      row.players = st.ids.length;
+      const total = j.paging?.total || 1;
+      if (st.page >= total) { st.step = "transfers"; st.ti = 0; } else st.page++;
+    } else if (st.step === "transfers") {
+      const team = st.teams[st.ti];
+      if (!team) { st.step = "injuries"; continue; }
+      const j = await call("/transfers", { team: team.id });
+      const byP = new Map<number, any[]>();
+      for (const r of j.response || []) if (r.player?.id) byP.set(r.player.id, r.transfers || []);
+      const ids = [...byP.keys()];
+      if (ids.length) {
+        const { data: ex } = await admin.from("scout_af").select("af_id").in("af_id", ids);
+        const up = (ex || []).map((r: any) => ({ af_id: r.af_id, transfers: byP.get(r.af_id) }));
+        for (const u of up) { const { error } = await admin.from("scout_af").update({ transfers: u.transfers }).eq("af_id", u.af_id); if (error) throw error; }
+      }
+      st.ti++;
+    } else if (st.step === "injuries") {
+      try {
+        const j = await call("/injuries", { league: L, season: Y });
+        const byP = new Map<number, any[]>();
+        for (const x of j.response || []) { const id = x.player?.id; if (!id) continue; (byP.get(id) || byP.set(id, []).get(id))!.push({ type: x.player?.type, reason: x.player?.reason, date: x.fixture?.date, team: x.team?.name, league: x.league?.name, leagueId: L, season: Y }); }
+        const ids = [...byP.keys()];
+        for (let i = 0; i < ids.length; i += 100) {
+          const { data: ex } = await admin.from("scout_af").select("af_id,injuries").in("af_id", ids.slice(i, i + 100));
+          for (const r of ex || []) {
+            const keep = (r.injuries || []).filter((x: any) => !(x.leagueId === L && x.season === Y));
+            const { error } = await admin.from("scout_af").update({ injuries: [...keep, ...byP.get(r.af_id)!] }).eq("af_id", r.af_id); if (error) throw error;
+          }
+        }
+      } catch (e) { if (!PLAN_RE.test((e as Error).message)) throw e; st.noInjuries = true; }
+      st.step = "sidelined"; st.si = 0;
+    } else if (st.step === "sidelined") {
+      const batch = st.ids.slice(st.si, st.si + 20);
+      if (!batch.length) { st.step = "done"; row.done = true; break; }
+      let j: any;
+      try { j = await call("/sidelined", { players: batch.join("-") }); }
+      catch (e) { st.noSidelined = (e as Error).message; st.step = "done"; row.done = true; break; }
+      for (const r of j.response || []) {
+        const id = r.id ?? r.player?.id; const list = r.sidelined ?? r.data ?? null;
+        if (!id || !Array.isArray(list)) continue;
+        const { error } = await admin.from("scout_af").update({ sidelined: list }).eq("af_id", id); if (error) throw error;
+      }
+      st.si += 20;
+    } else { row.done = true; }
+  }
+  row.calls = (row.calls || 0) + calls;
+  const { error } = await admin.from("scout_sync").upsert({ key: row.key, league_id: L, season: Y, name: row.name ?? null, country: row.country ?? null, state: st, done: row.done, players: row.players || 0, calls: row.calls, updated_at: new Date().toISOString() });
+  if (error) throw error;
+  return { key: row.key, step: st.step, done: row.done, players: row.players || 0, callsRun: calls, page: st.page, pages: st.pages, ti: st.ti, teams: (st.teams || []).length, si: st.si };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405);
   try {
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, adminKey(), { auth: { persistSession: false, autoRefreshToken: false } });
+    const body = await req.json().catch(() => ({}));
+    // Appel planifié (synchronisation quotidienne) : secret partagé SCOUT_CRON_SECRET, action « cron » uniquement
+    const cronSecret = Deno.env.get("SCOUT_CRON_SECRET");
+    if (body.action === "cron") {
+      if (!cronSecret || req.headers.get("x-cron-secret") !== cronSecret) return json({ error: "Non autorisé." }, 401);
+      const t0 = Date.now(), out: unknown[] = [];
+      const { data: rows, error } = await admin.from("scout_sync").select("*").eq("done", false).order("updated_at");
+      if (error) throw error;
+      for (const r of rows || []) { if (Date.now() - t0 > 100000 || (quota.left != null && quota.left <= 2)) break; out.push(await runSync(admin, r, 1000, t0)); }
+      return json({ ok: true, runs: out, quota });
+    }
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: who, error: whoErr } = await admin.auth.getUser(token);
     if (whoErr || !who?.user) return json({ error: "Session expirée, reconnectez-vous." }, 401);
     const { data: isM } = await admin.from("masters").select("user_id").eq("user_id", who.user.id).maybeSingle();
     if (!isM) return json({ error: "Accès réservé aux comptes Master." }, 403);
 
-    const body = await req.json().catch(() => ({}));
     switch (body.action) {
       // Quota restant (n'entame pas le quota du jour)
       case "status": {
@@ -161,8 +263,9 @@ Deno.serve(async (req) => {
       case "link": {
         const ssi = String(body.ssi_id || ""), id = Number(body.af_id);
         if (!ssi || !id) return json({ error: "Paramètres manquants." }, 400);
-        const data = await fetchPlayer(id);
-        const { error } = await admin.from("scout_players").upsert({ ssi_id: ssi, af_id: id, name: body.name ?? null, data, linked_by: who.user.id, linked_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+        // noFetch : le joueur est déjà dans la base synchronisée (scout_af), on ne dépense aucun appel
+        const data = body.noFetch ? null : await fetchPlayer(id);
+        const { error } = await admin.from("scout_players").upsert({ ssi_id: ssi, af_id: id, name: body.name ?? null, data, linked_by: who.user.id, linked_at: new Date().toISOString(), updated_at: body.noFetch ? null : new Date().toISOString() });
         if (error) throw error;
         return json({ ok: true, data, quota });
       }
@@ -176,6 +279,24 @@ Deno.serve(async (req) => {
         const { error } = await admin.from("scout_players").update({ data, updated_at: new Date().toISOString() }).eq("ssi_id", ssi);
         if (error) throw error;
         return json({ ok: true, data, quota });
+      }
+      // Liste des championnats (1 appel) : id, nom, pays, saisons disponibles
+      case "leagues": {
+        const j = await af("/leagues", {});
+        const list = (j.response || []).map((r: any) => ({ id: r.league?.id, name: r.league?.name, type: r.league?.type, country: r.country?.name,
+          seasons: (r.seasons || []).map((x: any) => x.year) })).filter((x: any) => x.id);
+        return json({ leagues: list, quota });
+      }
+      // Lancer ou poursuivre la synchronisation d'un championnat / d'une saison
+      case "sync": {
+        const L = Number(body.league), Y = Number(body.season);
+        if (!L || !Y) return json({ error: "Championnat ou saison manquant." }, 400);
+        const key = `${L}-${Y}`;
+        const { data: ex } = await admin.from("scout_sync").select("*").eq("key", key).maybeSingle();
+        const row: Sync = ex || { key, league_id: L, season: Y, name: body.name ?? null, country: body.country ?? null, state: {}, done: false, players: 0, calls: 0 };
+        if (body.restart) { row.state = {}; row.done = false; }
+        const res = await runSync(admin, row, Math.max(1, Math.min(500, Number(body.maxCalls) || 60)), Date.now());
+        return json({ ...res, quota });
       }
       // Retirer l'association
       case "unlink": {
