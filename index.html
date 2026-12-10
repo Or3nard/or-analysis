@@ -5076,7 +5076,7 @@ const SPD_STRAIGHT = .9, SPD_DUEL = 1, SPD_BALL = .3;
 // Profil accélération-vitesse in situ (Morin et al., J. Biomech. 2021) : sur tous les matchs, accélération maximale par tranche de 0,2 m/s
 // (à partir de 3 m/s, jusqu'à la vitesse max du joueur), droite de régression, points aberrants (résidu > 2 écarts-types) retirés puis nouvelle droite.
 // A0 = accélération maximale théorique (vitesse nulle), S0 = vitesse maximale théorique (accélération nulle).
-const AS_MIN_PTS = 8, AS_MIN_M = 2, AS_MIN_R2 = .6;
+const AS_MIN_PTS = 8, AS_MIN_M = 2, AS_MIN_R2 = .6, AS_MIN_TOP = 25 / 3.6;
 function asOf(list, pid) {
   const B = []; let nm = 0;
   for (const m of list) { const s = m.spd && m.spd.v === SPD_VER && m.spd.P && m.spd.P[pid]; if (!s || !s.as) continue; nm++;
@@ -5088,7 +5088,10 @@ function asOf(list, pid) {
   let F = fit(P), out = 0;
   if (F) { const res = P.map(([x, y]) => y - (F.a + F.b * x)), sd = Math.sqrt(res.reduce((t, r) => t + r * r, 0) / Math.max(1, res.length - 2));
     const Q = P.filter((p, i) => Math.abs(res[i]) <= 2 * sd); out = P.length - Q.length; if (Q.length >= 3) { P = Q; F = fit(P); } }
-  const ok = !!F && F.b < 0 && P.length >= AS_MIN_PTS && nm >= AS_MIN_M && F.r2 >= AS_MIN_R2;
+  // la droite doit couvrir assez de vitesses (au moins jusqu'à 25 km/h, sur 3 m/s d'écart) : sinon A0 est extrapolé à partir de
+  // quelques accélérations à basse vitesse (gardiens : plongeons et sorties) et n'est pas comparable
+  const xs = P.map(p => p[0]), span = xs.length ? Math.max(...xs) - Math.min(...xs) : 0, top = xs.length ? Math.max(...xs) : 0;
+  const ok = !!F && F.b < 0 && P.length >= AS_MIN_PTS && nm >= AS_MIN_M && F.r2 >= AS_MIN_R2 && top >= AS_MIN_TOP && span >= 3;
   return {nm, P, out, ok, A0: F && F.b < 0 ? F.a : null, S0: F && F.b < 0 ? -F.a / F.b * 3.6 : null, slope: F ? F.b : null, r2: F ? F.r2 : null};
 }
 function spdOf(list, pid, thr = spdThr()) {
@@ -5121,7 +5124,7 @@ function renderPhyPlayer(ms, lg, TN, PI) {
     $('#ppLeadB').innerHTML = leadersHTML([
       {t: 'Volume', m: [['Distance totale' + sfx, o => p9('dist')(o) / 1000, tot ? 1 : 2, {...R, unit: ' km'}], ['Mètres par minute', o => val(PHY, 'mpm', o), 1, Q], ['Course > 20 km/h' + sfx, p9('hi'), 0, {...R, unit: ' m'}], ['Course > 25 km/h' + sfx, p9('spr'), 0, {...R, unit: ' m'}]]},
       {t: 'Vitesse', m: [['Sprints' + sfx, p9('nspr'), tot ? 0 : 1, R], ['Vitesse maximale', o => o.vmax, 1, {...Q, unit: ' km/h'}]]},
-      {t: 'Explosivité', m: [['Le plus explosif : accélération max théorique (A0)', (o, r) => { const x = asOf(ms, r.id); return x.ok ? x.A0 : null; }, 2, {...Q, unit: ' m/s²', sub: r => { const x = asOf(ms, r.id); return `${teamCodes()[r.tid] || ''} · ${x.nm} match(s) · vitesse max théorique ${fmt(x.S0, 1)} km/h`; }}],
+      {t: 'Explosivité', m: [['Le plus explosif : accélération max théorique (A0)', (o, r) => { if (seasonRoles()[r.id] === 'GK') return null; const x = asOf(ms, r.id); return x.ok ? x.A0 : null; }, 2, {...Q, unit: ' m/s²', sub: r => { const x = asOf(ms, r.id); return `${teamCodes()[r.tid] || ''} · ${x.nm} match(s) · vitesse max théorique ${fmt(x.S0, 1)} km/h`; }}],
         [`Démarrage le plus court : mètres pour atteindre ${spdThr()} km/h`, (o, r) => { const x = spdOf(ms, r.id); return x.ok ? x.d30 : null; }, 1, {...Q, dir: -1, unit: ' m', sub: r => `${teamCodes()[r.tid] || ''} · ${spdOf(ms, r.id).L.length} course(s) propre(s)`}]]}
     ], rows, PI, false);
   }
