@@ -83,6 +83,10 @@ $$);
 ```
 Pour l'arrêter : `select cron.unschedule('or-scout-nuit');`
 
+### 6. Plan de match : notes du staff (facultatif)
+L'onglet **Plan de match** fonctionne sans rien installer. Pour partager des notes par adversaire entre les comptes :
+**SQL Editor** → coller le contenu de [`plan.sql`](plan.sql) → **Run**. Seuls les Masters peuvent écrire, tous les comptes lisent.
+
 ## Gérer les utilisateurs
 Dans le dashboard, onglet **Comptes** (visible uniquement par les Masters) :
 - **Ajouter un membre** : e-mail + mot de passe provisoire (bouton « Générer ») + rôle **Lecture** ou **Master**.

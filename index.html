@@ -346,6 +346,8 @@ details.det{padding:12px 16px}details.det summary{cursor:pointer;font-size:14px}
 .plan-fly .l i{position:absolute;right:0;top:0;bottom:0;background:var(--c);border-radius:6px}.plan-fly .r i{position:absolute;left:0;top:0;bottom:0;background:var(--c);border-radius:6px}
 .plan-fly .m{text-align:center;color:var(--text-2)}.plan-fly .m b{display:block;color:var(--text);font-size:12.5px}
 .plan-fly .hd{font-weight:700;font-size:13px}.plan-fly .grp{grid-column:1/-1;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-top:8px;font-weight:700}
+.plan-duels{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}@media(max-width:1100px){.plan-duels{grid-template-columns:1fr}}
+.plan-duels table td,.plan-duels table th{padding:4px 6px}
 .plan-style{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plan-style ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
 @media print{.plan-ctl{display:none}}
 .sc-list{max-height:72vh;overflow:auto;border-top:1px solid var(--grid);margin-top:8px}
@@ -7610,6 +7612,135 @@ function planKeyHTML(K, D, att, def, cA, cD, TN, kind) {
     <div style="font-size:11.5px;color:var(--text-3);margin-bottom:2px">${esc(planLbl(K.ka))}</div>${planBar(D, K.ka, att, K.da, cA, TN)}
     <div style="font-size:11.5px;color:var(--text-3);margin:4px 0 2px">${esc(planLbl(K.kd))}</div>${planBar(D, K.kd, def, K.dd, cD, TN)}</div>`;
 }
+// Selon le contexte : état du score (mène / nul / mené) et avant / après la 60e. Par tranche : minutes, xG pour et contre / 90,
+// part des passes (indicateur de possession), hauteur moyenne des récupérations.
+function gameStates(ms, tid) {
+  const Z = () => ({min: 0, xgF: 0, xgA: 0, shF: 0, shA: 0, pF: 0, pA: 0, rX: 0, rN: 0});
+  const G = {lead: Z(), draw: Z(), trail: Z(), early: Z(), late: Z()};
+  for (const m of ms) { if (!m.ev || (m.home.id !== tid && m.away.id !== tid)) continue;
+    const ev = m.ev, end = matchMins(m), gl = (ev.goals || []).map(g => ({t: minAbs(m, g.per, g.mi), f: g.tm === tid})).sort((a, b) => a.t - b.t);
+    const diffAt = t => gl.reduce((d, g) => g.t < t ? d + (g.f ? 1 : -1) : d, 0), st = t => { const d = diffAt(t); return d > 0 ? 'lead' : d < 0 ? 'trail' : 'draw'; };
+    // minutes passées dans chaque état
+    const cuts = [0, ...gl.map(g => g.t).filter(t => t > 0 && t < end), end];
+    for (let i = 0; i < cuts.length - 1; i++) { const a = cuts[i], b = cuts[i + 1], k = st((a + b) / 2); G[k].min += b - a; }
+    G.early.min += Math.min(60, end); G.late.min += Math.max(0, end - 60);
+    const put = (t, f) => { f(G[st(t)]); f(G[t < 60 ? 'early' : 'late']); };
+    for (const x of ev.shots || []) if (x.per) { const t = minAbs(m, x.per, x.mi); put(t, o => { if (x.tm === tid) { o.xgF += x.xg; o.shF++; } else { o.xgA += x.xg; o.shA++; } }); }
+    for (const e of ev.opta || []) { if (!e.per) continue;
+      if (e.t === 1) put(minAbs(m, e.per, e.mi), o => { if (e.tm === tid) o.pF++; else o.pA++; });
+      else if ((e.t === 49 || e.t === 8) && e.tm === tid && e.x != null) put(minAbs(m, e.per, e.mi), o => { o.rX += e.x * 1.05; o.rN++; }); }
+  }
+  for (const k in G) { const o = G[k], p = o.min / 90; o.xgF90 = p ? o.xgF / p : null; o.xgA90 = p ? o.xgA / p : null; o.poss = o.pF + o.pA ? o.pF / (o.pF + o.pA) * 100 : null; o.recH = o.rN ? o.rX / o.rN : null; }
+  return G;
+}
+function gameStateHTML(ms, id, TN, c) {
+  const G = gameStates(ms, id), tot = G.lead.min + G.draw.min + G.trail.min || 1;
+  const row = (k, l) => { const o = G[k]; return `<tr><td class="txt"><b>${l}</b></td><td>${fmt(o.min, 0)} <small class="muted">(${Math.round(o.min / tot * 100)} %)</small></td><td>${o.min >= 20 ? fmt(o.poss, 0) + ' %' : '—'}</td><td>${o.min >= 20 ? fmt(o.xgF90, 2) : '—'}</td><td>${o.min >= 20 ? fmt(o.xgA90, 2) : '—'}</td><td>${o.min >= 20 && o.recH != null ? fmt(o.recH, 0) + ' m' : '—'}</td></tr>`; };
+  const txt = [], L = G.lead, D = G.draw, T = G.trail, E = G.early, La = G.late;
+  if (L.min >= 45 && D.min >= 45 && L.poss != null && D.poss != null) { const d = L.poss - D.poss;
+    if (d <= -5) txt.push(`Quand elle mène, elle <b>laisse le ballon</b> (${fmt(L.poss, 0)} % des passes contre ${fmt(D.poss, 0)} % à égalité)${L.recH != null && D.recH != null && L.recH < D.recH - 3 ? ` et <b>récupère plus bas</b> (${fmt(L.recH, 0)} m contre ${fmt(D.recH, 0)} m)` : ''} : elle protège son avance.`);
+    else if (d >= 5) txt.push(`Quand elle mène, elle <b>garde encore plus le ballon</b> (${fmt(L.poss, 0)} % contre ${fmt(D.poss, 0)} %) : elle gère par la possession.`); }
+  if (T.min >= 45 && D.min >= 45 && T.xgF90 != null && D.xgF90 != null) { if (T.xgF90 > D.xgF90 * 1.25) txt.push(`Menée, elle <b>pousse</b> : ${fmt(T.xgF90, 2)} xG / 90 contre ${fmt(D.xgF90, 2)} à égalité${T.xgA90 > D.xgA90 * 1.2 ? `, mais s’expose (${fmt(T.xgA90, 2)} xG concédés / 90)` : ''}.`);
+    else if (T.xgF90 < D.xgF90 * .8) txt.push(`Menée, elle <b>ne parvient pas à réagir</b> : ${fmt(T.xgF90, 2)} xG / 90 seulement, contre ${fmt(D.xgF90, 2)} à égalité.`); }
+  if (E.min >= 90 && La.min >= 45) { if (La.xgA90 > E.xgA90 * 1.25) txt.push(`Après la 60e, elle <b>concède davantage</b> (${fmt(La.xgA90, 2)} xG / 90 contre ${fmt(E.xgA90, 2)} avant) : fatigue ou changements qui déséquilibrent.`);
+    if (La.xgF90 > E.xgF90 * 1.25) txt.push(`Après la 60e, elle <b>devient plus dangereuse</b> (${fmt(La.xgF90, 2)} xG / 90 contre ${fmt(E.xgF90, 2)}).`);
+    else if (La.xgF90 < E.xgF90 * .75) txt.push(`Après la 60e, elle <b>baisse offensivement</b> (${fmt(La.xgF90, 2)} xG / 90 contre ${fmt(E.xgF90, 2)}).`); }
+  return `<div class="plan-tm" style="--c:${c}"><h3 style="font-size:15px">${esc(TN[id])}</h3>
+    <table class="gkz ptz"><tr><th class="txt"></th><th>Minutes</th><th title="Part des passes du match jouées par l’équipe">Possession</th><th>xG / 90</th><th>xG concédés / 90</th><th title="Distance moyenne de son but">Récupérations</th></tr>
+    ${row('lead', 'Mène')}${row('draw', 'À égalité')}${row('trail', 'Menée')}<tr><td colspan="6" style="height:6px"></td></tr>${row('early', 'Avant la 60e')}${row('late', 'Après la 60e')}</table>
+    ${txt.length ? `<ul style="margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.5">${txt.map(t => `<li>${t}</li>`).join('')}</ul>` : '<p class="note">Pas de changement net selon le score ou le temps de jeu (ou pas assez de minutes).</p>'}</div>`;
+}
+// Duels par couloir : titulaire le plus utilisé à chaque poste (positions de départ des feuilles de match), face au joueur adverse du couloir opposé
+const SLOT_POS = {LB: ['LB', 'LWB'], RB: ['RB', 'RWB'], LW: ['LW', 'LM', 'LAM', 'LF'], RW: ['RW', 'RM', 'RAM', 'RF'], CB: ['CB', 'LCB', 'RCB', 'SW'], ST: ['ST', 'CF', 'LS', 'RS', 'LCF', 'RCF', 'SS']};
+function slotPlayers(ms, tid) {
+  const cnt = {}; for (const k in SLOT_POS) cnt[k] = {};
+  const recent = ms.filter(m => m.players && (m.home.id === tid || m.away.id === tid)).sort((a, b) => b.date - a.date).slice(0, 6);
+  recent.forEach((m, i) => { const w = 6 - i; for (const [pid, pl] of Object.entries(m.players)) { if (pl.team !== tid) continue; const pos = String(pl.pos || '').toUpperCase();
+    for (const k in SLOT_POS) if (SLOT_POS[k].includes(pos)) cnt[k][pid] = (cnt[k][pid] || 0) + w; } });
+  const out = {}; for (const k in cnt) { const e = Object.entries(cnt[k]).sort((a, b) => b[1] - a[1]); out[k] = e.length ? e[0][0] : null; out[k + '2'] = e[1] ? e[1][0] : null; }
+  return out;
+}
+function duelsHTML(lg, us, op, TN, cU, cO) {
+  const PI = playerInfo(), A = aggTactical(lg, ALLQ).P, PH = aggPhys(lg, ALLQ).P, SU = slotPlayers(lg, us), SO = slotPlayers(lg, op);
+  const st = pid => { if (!pid) return null; const t = A[pid] || {}, p = PH[pid] || {}, as = asOf(lg, pid);
+    return {pid, name: (PI[pid] || {}).name || '—', min: (t.secs || p.time || 0) / 60, vmax: p.vmax || null, a0: as.ok ? as.A0 : null, spr: val(PHY, 'spr', p, 'p90'),
+      drb: val(TAC, 'drbOk', t, 'p90'), drbPct: val(TAC, 'drbPct', t), duel: val(TAC, 'duelDPct', t), aer: val(TAC, 'aerDPct', t)}; };
+  const cmp = (a, b, k, d, unit, more = 1) => { const va = a && a[k], vb = b && b[k]; const win = va != null && vb != null ? (more > 0 ? va > vb : va < vb) ? 'a' : va === vb ? '' : 'b' : '';
+    return `<tr><td class="txt" style="text-align:right${win === 'a' ? ';font-weight:800;color:' + cU : ''}">${va == null ? '—' : fmt(va, d) + unit}</td><td class="muted" style="text-align:center;font-size:11.5px">${LBL[k]}</td><td class="txt"${win === 'b' ? ` style="font-weight:800;color:${cO}"` : ''}>${vb == null ? '—' : fmt(vb, d) + unit}</td></tr>`; };
+  const LBL = {vmax: 'Vitesse max', a0: 'Explosivité (A0)', spr: '> 25 km/h / 90', drb: 'Dribbles réussis / 90', drbPct: '% dribbles réussis', duel: '% duels déf. gagnés', aer: '% duels aériens déf.'};
+  const box = (title, sub, a, b, keys) => { const x = st(a), y = st(b); if (!x || !y) return '';
+    return `<div class="plan-tm" style="--c:var(--border)"><h3 style="font-size:14px;margin-bottom:2px">${title}</h3><div class="muted" style="font-size:12px;margin-bottom:6px">${sub}</div>
+      <table class="gkz" style="width:100%"><tr><th class="txt" style="text-align:right;color:${cU}">${esc(x ? x.name : '—')}${x ? `<br><small class="muted">${fmt(x.min, 0)} min</small>` : ''}</th><th></th><th class="txt" style="color:${cO}">${esc(y ? y.name : '—')}${y ? `<br><small class="muted">${fmt(y.min, 0)} min</small>` : ''}</th></tr>
+      ${keys.map(([k, d, u, mo]) => cmp(x, y, k, d, u, mo)).join('')}</table></div>`; };
+  const ATT = [['vmax', 1, ' km/h'], ['a0', 2, ''], ['spr', 0, ' m'], ['drb', 1, ''], ['drbPct', 0, ' %']], DEF = [['vmax', 1, ' km/h'], ['a0', 2, ''], ['spr', 0, ' m'], ['duel', 0, ' %'], ['aer', 0, ' %']];
+  const MIX = [['vmax', 1, ' km/h'], ['a0', 2, ''], ['spr', 0, ' m'], ['duel', 0, ' %'], ['aer', 0, ' %']];
+  return `<div class="plan-duels">
+    ${box('Notre ailier gauche contre leur latéral droit', 'notre couloir gauche', SU.LW, SO.RB, ATT)}
+    ${box('Notre ailier droit contre leur latéral gauche', 'notre couloir droit', SU.RW, SO.LB, ATT)}
+    ${box('Notre attaquant contre leur défense centrale', 'axe', SU.ST, SO.CB, MIX)}
+    ${box('Notre latéral gauche contre leur ailier droit', 'notre couloir gauche, en défense', SU.LB, SO.RW, DEF)}
+    ${box('Notre latéral droit contre leur ailier gauche', 'notre couloir droit, en défense', SU.RB, SO.LW, DEF)}
+    ${box('Notre défense centrale contre leur attaquant', 'axe, en défense', SU.CB, SO.ST, MIX)}</div>`.replace(/<div class="plan-duels">\s*<\/div>/, '<div class="empty">Postes de départ non renseignés sur les feuilles de match : impossible de former les duels.</div>');
+}
+// Coups de pied arrêtés : offensif de l'adversaire face à notre défensif, et l'inverse
+function cpaPlanHTML(D, us, op, TN, cU, cO) {
+  const row = (l, k, id, dir, d) => { const v = D.V(k, id), r = D.rank(k, id, dir); return `<tr><td class="txt">${l}</td><td><b>${v == null ? '—' : fmt(v, d)}</b></td><td class="muted">${r ? ordFr(r) + '/' + D.n : '–'}</td></tr>`; };
+  const att = id => `<table class="gkz ptz"><tr><th class="txt">En attaque</th><th>Valeur</th><th>Rang</th></tr>${row('Corners / match', 'corners', id, 1, 1)}${row('xG sur CPA / match', 'cpaXgP', id, 1, 2)}${row('Tirs sur CPA / match', 'shCpa', id, 1, 1)}${row('Buts sur CPA', 'gfCpa', id, 1, 2)}${row('Joueurs dans la surface / corner', 'cornAttAvg', id, 1, 1)}${row('% corners joués courts', 'cornShortPct', id, 1, 0)}${row('% corners rentrants', 'cornInPct', id, 1, 0)}</table>`;
+  const def = id => `<table class="gkz ptz"><tr><th class="txt">En défense</th><th>Valeur</th><th>Rang</th></tr>${row('xG CPA concédés / match', 'cpaXgaP', id, -1, 2)}${row('Tirs CPA concédés / match', 'shaCpa', id, -1, 1)}${row('Buts CPA encaissés', 'gaCpa', id, -1, 2)}${row('% duels aériens défensifs', 'aerDPct', id, 1, 0)}</table>`;
+  const pa = D.pct('cpaXgP', op, 1), pd = D.pct('cpaXgaP', us, -1), pa2 = D.pct('cpaXgP', us, 1), pd2 = D.pct('cpaXgaP', op, -1), msg = [];
+  if (pa >= 65 && pd != null && pd <= 45) msg.push(`<b>Danger :</b> ${esc(TN[op])} est fort sur CPA et nous défendons moyennement les nôtres. Limiter les fautes près de la surface et les corners concédés.`);
+  if (pa2 >= 60 && pd2 != null && pd2 <= 45) msg.push(`<b>Opportunité :</b> nous sommes dangereux sur CPA et ${esc(TN[op])} les défend mal. Provoquer des corners et des coups francs.`);
+  return `${msg.length ? `<div class="sc-msg" style="margin-top:0">${msg.join('<br>')}</div>` : ''}<div class="plan-keys"><div class="plan-tm" style="--c:${cO}"><h3 style="font-size:15px">${esc(TN[op])}</h3>${att(op)}${def(op)}</div><div class="plan-tm" style="--c:${cU}"><h3 style="font-size:15px">${esc(TN[us])}</h3>${att(us)}${def(us)}</div></div>
+    <p class="note">Le détail des corners (zones visées, joueurs aux poteaux, combinaisons) est dans Analyse tactique › Défensif / Offensif › Coups de pied arrêtés, filtré sur l’équipe.</p>`;
+}
+// Forme récente (5 derniers matchs) comparée à la saison
+function formHTML(D, id, TN, c) {
+  const all = D.lg.filter(m => m.home.id === id || m.away.id === id).sort((a, b) => a.date - b.date), last = all.slice(-5);
+  if (all.length < 6) return `<div class="plan-tm" style="--c:${c}"><h3 style="font-size:15px">${esc(TN[id])}</h3><p class="note">Pas assez de matchs pour comparer (${all.length}).</p></div>`;
+  const A = aggTactical(all, ALLQ).T[id], L = aggTactical(last, ALLQ).T[id];
+  const K = [['Points / match', o => null, 2, 1], ['xG / match', o => o.xg / o.mp, 2, 1], ['xG concédés / match', o => o.xga / o.mp, 2, -1], ['Possession %', o => val(TAC, 'possPct', o), 0, 0], ['PPDA', o => val(TAC, 'ppda', o), 1, -1], ['Verticalité', o => val(TAC, 'vert', o), 1, 0], ['% xG en transition', o => val(TAC, 'xgTrPct', o), 0, 0]];
+  const pts = ms => ms.reduce((t, m) => { const h = m.home.id === id, gf = m.score[h ? 0 : 1], ga = m.score[h ? 1 : 0]; return t + (gf > ga ? 3 : gf === ga ? 1 : 0); }, 0) / ms.length;
+  const rows = K.map(([l, f, d, dir], i) => { const a = i ? f(A) : pts(all), b = i ? f(L) : pts(last), diff = a != null && b != null ? b - a : null, good = diff == null || !dir ? null : diff * dir > 0;
+    const big = diff != null && Math.abs(diff) > Math.max(Math.abs(a) * .12, 10 ** -d);
+    return `<tr><td class="txt">${l}</td><td>${fmt(a, d)}</td><td><b>${fmt(b, d)}</b></td><td style="color:${!big || good == null ? 'var(--text-3)' : good ? '#2e7d32' : '#c62828'}">${diff == null ? '' : (diff > 0 ? '▲ +' : '▼ ') + fmt(diff, d)}</td></tr>`; }).join('');
+  return `<div class="plan-tm" style="--c:${c}"><h3 style="font-size:15px">${esc(TN[id])}</h3><table class="gkz ptz"><tr><th class="txt"></th><th>Saison</th><th>5 derniers</th><th></th></tr>${rows}</table></div>`;
+}
+// Adversaires au style proche : distance sur des indicateurs de style centrés-réduits ; nos résultats contre eux
+const STYLE_KEYS = ['possPct', 'ppda', 'blongPct', 'xgTrPct', 'vert', 'recH', 'crO', 'npPoss'];
+function similarHTML(D, us, op, TN) {
+  const Z = {}; for (const k of STYLE_KEYS) { const vs = D.ids.map(id => D.V(k, id)).filter(v => v != null), mu = vs.reduce((a, b) => a + b, 0) / vs.length, sd = Math.sqrt(vs.reduce((a, b) => a + (b - mu) ** 2, 0) / vs.length) || 1; Z[k] = id => { const v = D.V(k, id); return v == null ? 0 : (v - mu) / sd; }; }
+  const dist = (a, b) => Math.sqrt(STYLE_KEYS.reduce((t, k) => t + (Z[k](a) - Z[k](b)) ** 2, 0));
+  const sim = D.ids.filter(id => id !== us && id !== op).map(id => ({id, d: dist(id, op)})).sort((a, b) => a.d - b.d).slice(0, 3), C = teamCodes();
+  const vsRows = sim.map(({id}) => { const ms = D.lg.filter(m => (m.home.id === us && m.away.id === id) || (m.away.id === us && m.home.id === id));
+    const res = ms.map(m => { const h = m.home.id === us, gf = m.score[h ? 0 : 1], ga = m.score[h ? 1 : 0], T = aggOne(m); return `<span class="sc-tag" style="background:${gf > ga ? '#2e7d3222' : gf === ga ? 'var(--surface-2)' : '#c6282822'}" title="xG ${fmt((T[us] || {}).xg, 2)} – ${fmt((T[id] || {}).xg, 2)}">J${m.j} ${h ? 'dom.' : 'ext.'} ${gf}-${ga}</span>`; }).join(' ');
+    return `<tr><td class="txt"><b>${esc(TN[id])}</b></td><td class="txt">${res || '<span class="muted">pas encore affronté</span>'}</td></tr>`; }).join('');
+  return `<table class="gkz ptz"><tr><th class="txt">Équipe au style proche de ${esc(C[op] || TN[op])}</th><th class="txt">Nos résultats (survol : xG)</th></tr>${vsRows}</table>
+    <p class="note">Style comparé sur : possession, PPDA, part de jeu long, part des xG en transition, verticalité, hauteur des récupérations, centres, passes par possession.</p>`;
+}
+// Notes du staff (une note par adversaire, partagée entre les comptes ; modifiable par les Masters)
+const NOTES = {loaded: false, rows: {}, dirty: false};
+async function notesLoad() {
+  if (NOTES.loaded || NOTES.loading) return; NOTES.loading = true;
+  try { if (CLOUD && Cloud.sb) { const {data, error} = await Cloud.sb.from('plan_notes').select('*'); if (error) throw error; for (const r of data || []) NOTES.rows[r.opp_id] = r; }
+    else { NOTES.rows = JSON.parse(localStorage.getItem('dash-plan-notes') || '{}'); } NOTES.err = null; }
+  catch (e) { NOTES.err = /relation|does not exist|schema cache/i.test(e.message || '') ? 'Les notes ne sont pas encore installées sur Supabase (README : exécuter plan.sql).' : e.message; }
+  NOTES.loaded = true; NOTES.loading = false; if (S.tab === 'plan') renderPlan();
+}
+function notesHTML(op, TN) {
+  if (!NOTES.loaded) { setTimeout(notesLoad, 0); return '<div class="empty">Chargement…</div>'; }
+  if (NOTES.err) return `<div class="sc-msg err">${esc(NOTES.err)}</div>`;
+  const r = NOTES.rows[op], can = !CLOUD || S.role === 'master';
+  return `${can ? `<textarea id="planNote" rows="6" style="width:100%;font:inherit;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)" placeholder="Observations vidéo, plan de jeu, consignes, joueurs à surveiller…">${esc(r ? r.body : '')}</textarea>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:6px"><button class="btn primary" id="planNoteSave">Enregistrer</button><small class="muted" id="planNoteMsg">${r && r.updated_at ? 'Dernière modification : ' + fmtDate(r.updated_at) : ''}</small></div>`
+    : r && r.body ? `<div style="white-space:pre-wrap;font-size:13.5px;line-height:1.5">${esc(r.body)}</div><p class="note">Modifié le ${fmtDate(r.updated_at)}</p>` : '<p class="note">Aucune note du staff sur cet adversaire.</p>'}`;
+}
+async function notesSave(op) {
+  const body = $('#planNote').value, row = {opp_id: op, body, updated_at: new Date().toISOString()};
+  try { if (CLOUD && Cloud.sb) { const {data, error} = await Cloud.sb.from('plan_notes').upsert(row).select().single(); if (error) throw error; NOTES.rows[op] = data; }
+    else { NOTES.rows[op] = row; localStorage.setItem('dash-plan-notes', JSON.stringify(NOTES.rows)); }
+    $('#planNoteMsg').textContent = 'Enregistré · ' + fmtDate(row.updated_at); }
+  catch (e) { $('#planNoteMsg').textContent = 'Erreur : ' + (e.message || e); }
+}
 // profils comparés : percentile de chaque équipe (à droite = mieux)
 const PLAN_FLY = [['Attaque', [['xg', 1], ['sh', 1], ['xgsh', 1], ['f3All', 1], ['box', 1], ['crO', 1], ['cpaXgP', 1]]],
   ['Possession et progression', [['possPct', 1], ['passPct', 1], ['lb', 1], ['prog', 1], ['carryProg', 1], ['vert', 1], ['blongPct', 1]]],
@@ -7657,13 +7788,19 @@ function renderPlan() {
     for (const [k, dir] of L) { const pu = D.pct(k, us, dir), po = D.pct(k, op, dir), vu = D.V(k, us), vo = D.V(k, op), d = TAC[k].d != null ? TAC[k].d : 1;
       fly += `<div class="l" style="--c:${cU}" title="${esc(`${TN[us]} : ${fmt(vu, d)} · ${D.rank(k, us, dir)}e/${D.n}`)}"><i style="width:${pu || 0}%"></i></div><div class="m"><b>${esc(TAC[k].l)}</b>${fmt(vu, d)} · ${fmt(vo, d)}</div><div class="r" style="--c:${cO}" title="${esc(`${TN[op]} : ${fmt(vo, d)} · ${D.rank(k, op, dir)}e/${D.n}`)}"><i style="width:${po || 0}%"></i></div>`; } }
   fly += '</div>';
+  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Selon le score et le temps de jeu</h2><p class="sub">Comment chaque équipe change quand elle mène, est à égalité ou est menée, et avant / après la 60e (minutes jouées dans chaque situation, valeurs ramenées à 90 min ; « — » = moins de 20 minutes)</p></div></div><div class="plan-keys">${gameStateHTML(D.lg, op, TN, cO)}${gameStateHTML(D.lg, us, TN, cU)}</div></div>`;
+  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Duels par couloir</h2><p class="sub">Joueur le plus aligné à chaque poste sur les 6 derniers matchs (poste de départ sur la feuille de match), face au joueur adverse du couloir opposé. En gras : l’avantage. Explosivité (A0) et vitesse : tracking ; duels et dribbles : Opta.</p></div></div>${duelsHTML(D.lg, us, op, TN, cU, cO)}</div>`;
+  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Coups de pied arrêtés</h2><p class="sub">Leur menace sur CPA face à notre défense, et l’inverse (valeurs par match, rangs sur la ligue)</p></div></div>${cpaPlanHTML(D, us, op, TN, cU, cO)}</div>`;
+  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Forme récente</h2><p class="sub">5 derniers matchs comparés à toute la période : un changement net peut signaler un nouveau système, un nouvel entraîneur ou des absences</p></div></div><div class="plan-keys">${formHTML(D, op, TN, cO)}${formHTML(D, us, TN, cU)}</div></div>`;
+  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Adversaires au style proche</h2><p class="sub">Comment nous avons fait contre les équipes qui jouent comme ${esc(TN[op])}</p></div></div>${similarHTML(D, us, op, TN)}</div>`;
+  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Notes du staff sur ${esc(TN[op])}</h2><p class="sub">Partagées avec tous les comptes ; seuls les Masters peuvent les modifier</p></div></div>${notesHTML(op, TN)}</div>`;
   h += `<div class="card"><div class="card-head"><div><h2>Profils comparés</h2><p class="sub">Longueur de la barre = rang dans la ligue (barre pleine = meilleure équipe sur l’indicateur, sens « défensif » inversé : moins de xG concédés = barre plus longue). Valeurs par match au centre.</p></div></div>${fly}</div>`;
   B.innerHTML = h;
 }
 document.addEventListener('change', e => {
   if (e.target.id === 'planUs') { PLAN.us = e.target.value; try { localStorage.setItem('dash-plan-us', PLAN.us); } catch (x) {} renderPlan(); }
   else if (e.target.id === 'planOpp') { PLAN.opp = e.target.value; renderPlan(); } });
-document.addEventListener('click', e => { if (e.target.id === 'planPrint') window.print(); });
+document.addEventListener('click', e => { if (e.target.id === 'planPrint') window.print(); else if (e.target.id === 'planNoteSave') notesSave(PLAN.opp); });
 /* =====================================================================
    Scouting : transferts, absences et matchs joués (API-Football via la fonction or-scout),
    valeurs marchandes saisies à la main, et nos propres données (physique, explosivité)
