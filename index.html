@@ -328,8 +328,6 @@ details.det{padding:12px 16px}details.det summary{cursor:pointer;font-size:14px}
 .h2h-vs{align-self:center;font-weight:800;color:var(--text-3);font-size:15px}
 .sc-side{align-self:start}
 .sc-js{display:flex;flex-wrap:wrap;gap:3px;margin-top:10px}.sc-j{width:22px;height:22px;border-radius:4px;display:grid;place-items:center;font-size:10px;color:#fff;cursor:default}
-.plan-ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:14px}.plan-ctl label{display:flex;flex-direction:column;font-size:12px;color:var(--text-2);gap:3px}
-.plan-ctl select{min-width:220px}.plan-vs{font-weight:700;color:var(--text-3);padding-bottom:8px}
 .plan-hd{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:stretch}.plan-tm{border:1px solid var(--border);border-radius:12px;padding:14px;border-top:4px solid var(--c)}
 .plan-tm h3{margin:0 0 6px;font-size:17px;display:flex;align-items:center;gap:8px}.plan-tm .pt-row{margin-top:8px}
 .plan-form{display:flex;gap:4px;margin-top:4px}.plan-form span{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
@@ -348,8 +346,8 @@ details.det{padding:12px 16px}details.det summary{cursor:pointer;font-size:14px}
 .plan-fly .hd{font-weight:700;font-size:13px}.plan-fly .grp{grid-column:1/-1;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-top:8px;font-weight:700}
 .plan-duels{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}@media(max-width:1100px){.plan-duels{grid-template-columns:1fr}}
 .plan-duels table td,.plan-duels table th{padding:4px 6px}
+.plan-keys>*,.plan-duels>*,.plan-hd>*{min-width:0}.plan-wrap table{width:100%}.plan-wrap td.txt,.plan-wrap th.txt{white-space:normal}
 .plan-style{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plan-style ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
-@media print{.plan-ctl{display:none}}
 .sc-list{max-height:72vh;overflow:auto;border-top:1px solid var(--grid);margin-top:8px}
 .sc-it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 6px;border-bottom:1px solid var(--grid);cursor:pointer;font-size:13px}
 .sc-it:hover{background:var(--surface-2)}.sc-it.on{background:var(--surface-2);box-shadow:inset 3px 0 0 var(--s1)}
@@ -491,7 +489,6 @@ input.j{width:64px}
     <button role="tab" data-tab="tac" aria-selected="false">Analyse tactique</button>
     <button role="tab" data-tab="phy" aria-selected="false">Physique</button>
     <button role="tab" data-tab="rep" aria-selected="false">Rapports</button>
-    <button role="tab" data-tab="plan" aria-selected="false">Plan de match</button>
     <button role="tab" data-tab="scout" aria-selected="false">Scouting</button>
     <button role="tab" data-tab="data" aria-selected="true">Données</button>
     <button role="tab" data-tab="acc" aria-selected="false" hidden>Comptes</button>
@@ -1038,17 +1035,6 @@ input.j{width:64px}
 </section>
 
 <!-- ============ COMPTES (Master) ============ -->
-<section class="panel" id="panel-plan">
-  <div class="card plan-ctl">
-    <label>Notre équipe<select id="planUs"></select></label>
-    <span class="plan-vs">contre</span>
-    <label>Adversaire<select id="planOpp"></select></label>
-    <span class="muted" id="planSub" style="font-size:12.5px"></span>
-    <button class="btn" id="planPrint" style="margin-left:auto">Exporter en PDF</button>
-  </div>
-  <div id="planBody"></div>
-</section>
-
 <section class="panel" id="panel-scout">
   <div class="grid">
     <div class="card c12" id="scSyncCard" hidden>
@@ -1101,7 +1087,12 @@ input.j{width:64px}
   <div id="repEmpty" class="empty" hidden><b>Aucun match</b>Importez des matchs dans l'onglet Données.</div>
   <div id="repBody">
     <div class="card rep-ctl" id="repCtl">
-      <div class="chips" id="repType"><button class="chip" data-t="post">Post-match</button><button class="chip" data-t="pre">Pré-match</button><button class="chip" data-t="squad">Effectif</button></div>
+      <div class="chips" id="repType"><button class="chip" data-t="post">Post-match</button><button class="chip" data-t="pre">Pré-match</button><button class="chip" data-t="plan">Plan de match</button><button class="chip" data-t="squad">Effectif</button></div>
+      <div class="rep-fields" id="repPlanCtl" hidden>
+        <label class="lbl">Notre équipe <select id="repPlUs"></select></label>
+        <label class="lbl">Adversaire <select id="repPlOpp"></select></label>
+        <label class="lbl">Jusqu'à <select id="repPlJ"></select></label>
+      </div>
       <div class="rep-fields" id="repSqCtl" hidden>
         <label class="lbl">Équipe <select id="repSqTeam"></select></label>
         <label class="lbl">Jusqu'à <select id="repSqJ"></select></label>
@@ -6425,7 +6416,6 @@ function render(healing) {
     else if (S.tab === 'rep') renderReport();
     else if (S.tab === 'acc' && !ACC.loaded) loadAccounts();
     else if (S.tab === 'scout') renderScout();
-    else if (S.tab === 'plan') renderPlan();
   } catch (e) { showRenderError(e); }
   renderData();
   healCharts();
@@ -7334,8 +7324,15 @@ function renderReport() {
   const teams = [...new Set(all.flatMap(m => [m.home.id, m.away.id]))].sort((a, b) => (TN[a] || '').localeCompare(TN[b] || ''));
   const js = [...new Set(all.map(m => m.j))].sort((a, b) => a - b);
   document.querySelectorAll('#repType .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === R.type));
-  $('#repPostCtl').hidden = R.type !== 'post'; $('#repPreCtl').hidden = R.type !== 'pre'; $('#repSqCtl').hidden = R.type !== 'squad';
-  if (R.type === 'squad') {
+  $('#repPostCtl').hidden = R.type !== 'post'; $('#repPreCtl').hidden = R.type !== 'pre'; $('#repSqCtl').hidden = R.type !== 'squad'; $('#repPlanCtl').hidden = R.type !== 'plan';
+  if (R.type === 'plan') {
+    if (!teams.includes(R.plUs)) R.plUs = teams.includes(S.f.team) ? S.f.team : teams[0];
+    if (!teams.includes(R.plOpp) || R.plOpp === R.plUs) R.plOpp = teams.find(t => t !== R.plUs);
+    fillSelect($('#repPlUs'), teams.map(t => [t, TN[t]]), R.plUs);
+    fillSelect($('#repPlOpp'), teams.filter(t => t !== R.plUs).map(t => [t, TN[t]]), R.plOpp);
+    fillSelect($('#repPlJ'), [['', 'toutes'], ...js.map(j => [j, 'J' + j])], R.plJ || '');
+    $('#repPages').innerHTML = reportPlan(R, TN); return;
+  } else if (R.type === 'squad') {
     const sqTeams = [...new Set(CM().flatMap(m => [m.home.id, m.away.id]))].sort((a, b) => (TN[a] || '').localeCompare(TN[b] || ''));
     if (!sqTeams.includes(R.sqTeam)) R.sqTeam = sqTeams.includes(S.f.team) ? S.f.team : sqTeams[0];
     fillSelect($('#repSqTeam'), sqTeams.map(t => [t, TN[t]]), R.sqTeam);
@@ -7362,7 +7359,7 @@ function renderReport() {
 function bindReportUI() {
   $('#repType').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; repDefaults().type = b.dataset.t; saveRep(); scheduleRender(); };
   const on = (id, k, num) => $(id).onchange = e => { const R = repDefaults(); R[k] = num ? (+e.target.value || null) : e.target.value; saveRep(); scheduleRender(); };
-  on('#repMatch', 'match'); on('#repSide', 'side'); on('#repOpp', 'opp'); on('#repUs', 'us'); on('#repJ', 'jEnd', true); on('#repN', 'n', true); on('#repSqTeam', 'sqTeam'); on('#repSqJ', 'sqJ', true);
+  on('#repMatch', 'match'); on('#repSide', 'side'); on('#repOpp', 'opp'); on('#repUs', 'us'); on('#repJ', 'jEnd', true); on('#repN', 'n', true); on('#repSqTeam', 'sqTeam'); on('#repSqJ', 'sqJ', true); on('#repPlUs', 'plUs'); on('#repPlOpp', 'plOpp'); on('#repPlJ', 'plJ', true);
 }
 
 function exportPDF() {
@@ -7371,7 +7368,7 @@ function exportPDF() {
   const tabL = S.tab === 'tac' ? 'Analyse tactique' : S.tab === 'phy' ? 'Physique' : 'Rapport';
   const nav = document.querySelector(`.subtabs[data-for="${S.tab}"] button[data-sub="${S.sub[S.tab]}"]`);
   let subL = nav ? nav.textContent.trim() : '';
-  if (S.tab === 'rep') { const R = repDefaults(), TN0 = teamNames(); if (R.type === 'squad') subL = `effectif ${TN0[R.sqTeam] || ''}`; else if (R.type === 'post' && S.matches[R.match]) { const m = S.matches[R.match]; subL = `post-match J${m.j} ${TN0[m.home.id]}-${TN0[m.away.id]}`; } else subL = `pré-match ${TN0[R.opp] || ''}`; }
+  if (S.tab === 'rep') { const R = repDefaults(), TN0 = teamNames(); if (R.type === 'squad') subL = `effectif ${TN0[R.sqTeam] || ''}`; else if (R.type === 'plan') subL = `plan de match ${TN0[R.plUs] || ''} - ${TN0[R.plOpp] || ''}`; else if (R.type === 'post' && S.matches[R.match]) { const m = S.matches[R.match]; subL = `post-match J${m.j} ${TN0[m.home.id]}-${TN0[m.away.id]}`; } else subL = `pré-match ${TN0[R.opp] || ''}`; }
   const f = S.f, TN = teamNames(), PI = playerInfo();
   const bits = [];
   if (S.tab !== 'rep' && f.team) bits.push(TN[f.team]); if (S.tab !== 'rep' && f.player && PI[f.player]) bits.push(PI[f.player].name);
@@ -7563,8 +7560,6 @@ function startApp() {
    Plan de match : nos forces face à leurs faiblesses (opportunités) et leurs forces face à nos faiblesses (menaces),
    profils comparés, style de jeu de l'adversaire. Rangs et percentiles calculés sur toute la ligue (journées filtrées).
    ===================================================================== */
-const PLAN = {us: null, opp: null};
-try { PLAN.us = localStorage.getItem('dash-plan-us'); } catch (e) {}
 const PM_CACHE = new WeakMap();
 function aggOne(m) { let r = PM_CACHE.get(m); if (!r) { r = aggTacticalRaw([m], ALLQ).T; PM_CACHE.set(m, r); } return r; }
 // ce que les adversaires d'une équipe ont produit contre elle (pour les xG concédés par type de possession)
@@ -7573,8 +7568,8 @@ function concededAgg(ms, tid) {
   for (const m of ms) { if (m.home.id !== tid && m.away.id !== tid) continue; const opp = m.home.id === tid ? m.away.id : m.home.id, T = aggOne(m)[opp]; if (!T) continue; o.mp++; for (const k of ['xg_tr', 'xg_pl', 'xg_sp', 'xg_di']) o[k] += T[k] || 0; }
   return o;
 }
-function planData() {
-  const lg = CM().filter(m => m.score && (S.f.j0 == null || m.j >= S.f.j0) && (S.f.j1 == null || m.j <= S.f.j1));
+function planData(jEnd) {
+  const lg = CM().filter(m => m.score && (!jEnd || m.j <= jEnd));
   const T = aggTactical(lg, ALLQ).T, ids = Object.keys(T).filter(id => T[id].mp);
   const CA = {}; ids.forEach(id => CA[id] = concededAgg(lg, id));
   // valeurs « par match » (ou ratio) pour une clé TAC, ou une clé calculée
@@ -7727,30 +7722,6 @@ function similarHTML(D, us, op, TN) {
   return `<table class="gkz ptz"><tr><th class="txt">Équipe au style proche de ${esc(C[op] || TN[op])}</th><th class="txt">Nos résultats (survol : xG)</th></tr>${vsRows}</table>
     <p class="note">Style comparé sur : possession, PPDA, part de jeu long, part des xG en transition, verticalité, hauteur des récupérations, centres, passes par possession.</p>`;
 }
-// Notes du staff (une note par adversaire, partagée entre les comptes ; modifiable par les Masters)
-const NOTES = {loaded: false, rows: {}, dirty: false};
-async function notesLoad() {
-  if (NOTES.loaded || NOTES.loading) return; NOTES.loading = true;
-  try { if (CLOUD && Cloud.sb) { const {data, error} = await Cloud.sb.from('plan_notes').select('*'); if (error) throw error; for (const r of data || []) NOTES.rows[r.opp_id] = r; }
-    else { NOTES.rows = JSON.parse(localStorage.getItem('dash-plan-notes') || '{}'); } NOTES.err = null; }
-  catch (e) { NOTES.err = /relation|does not exist|schema cache/i.test(e.message || '') ? 'Les notes ne sont pas encore installées sur Supabase (README : exécuter plan.sql).' : e.message; }
-  NOTES.loaded = true; NOTES.loading = false; if (S.tab === 'plan') renderPlan();
-}
-function notesHTML(op, TN) {
-  if (!NOTES.loaded) { setTimeout(notesLoad, 0); return '<div class="empty">Chargement…</div>'; }
-  if (NOTES.err) return `<div class="sc-msg err">${esc(NOTES.err)}</div>`;
-  const r = NOTES.rows[op], can = !CLOUD || S.role === 'master';
-  return `${can ? `<textarea id="planNote" rows="6" style="width:100%;font:inherit;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)" placeholder="Observations vidéo, plan de jeu, consignes, joueurs à surveiller…">${esc(r ? r.body : '')}</textarea>
-    <div style="display:flex;gap:10px;align-items:center;margin-top:6px"><button class="btn primary" id="planNoteSave">Enregistrer</button><small class="muted" id="planNoteMsg">${r && r.updated_at ? 'Dernière modification : ' + fmtDate(r.updated_at) : ''}</small></div>`
-    : r && r.body ? `<div style="white-space:pre-wrap;font-size:13.5px;line-height:1.5">${esc(r.body)}</div><p class="note">Modifié le ${fmtDate(r.updated_at)}</p>` : '<p class="note">Aucune note du staff sur cet adversaire.</p>'}`;
-}
-async function notesSave(op) {
-  const body = $('#planNote').value, row = {opp_id: op, body, updated_at: new Date().toISOString()};
-  try { if (CLOUD && Cloud.sb) { const {data, error} = await Cloud.sb.from('plan_notes').upsert(row).select().single(); if (error) throw error; NOTES.rows[op] = data; }
-    else { NOTES.rows[op] = row; localStorage.setItem('dash-plan-notes', JSON.stringify(NOTES.rows)); }
-    $('#planNoteMsg').textContent = 'Enregistré · ' + fmtDate(row.updated_at); }
-  catch (e) { $('#planNoteMsg').textContent = 'Erreur : ' + (e.message || e); }
-}
 // Structure de jeu (tracking : lignes calculées à chaque passe) et transitions (événements Opta)
 const LOSS_T = e => (e.t === 1 && !e.o) || e.t === 50 || ((e.t === 61 || e.t === 3) && !e.o);
 const REGAIN_T = e => e.t === 49 || e.t === 8 || e.t === 74 || (e.t === 7 && e.o);
@@ -7803,18 +7774,10 @@ function structHTML(D, id, TN, c) {
 const PLAN_FLY = [['Attaque', [['xg', 1], ['sh', 1], ['xgsh', 1], ['f3All', 1], ['box', 1], ['crO', 1], ['cpaXgP', 1]]],
   ['Possession et progression', [['possPct', 1], ['passPct', 1], ['lb', 1], ['prog', 1], ['carryProg', 1], ['vert', 1], ['blongPct', 1]]],
   ['Défense et pressing', [['xga', -1], ['sha', -1], ['ppda', -1], ['recovH', 1], ['recH', 1], ['aerDPct', 1], ['cpaXgaP', -1]]]];
-function renderPlan() {
-  const TN = teamNames(), D = planData(), ids = D.ids.slice().sort((a, b) => (TN[a] || '').localeCompare(TN[b] || ''));
-  const opts = sel => ids.map(id => `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(TN[id] || id)}</option>`).join('');
-  if (!ids.includes(PLAN.us)) PLAN.us = S.f.team && ids.includes(S.f.team) ? S.f.team : ids[0];
-  if (!ids.includes(PLAN.opp) || PLAN.opp === PLAN.us) {
-    // prochain adversaire inconnu : l'équipe la plus récente affrontée, sinon la suivante dans la liste
-    PLAN.opp = ids.find(id => id !== PLAN.us) || null; }
-  $('#planUs').innerHTML = opts(PLAN.us); $('#planOpp').innerHTML = opts(PLAN.opp);
-  const B = $('#planBody');
-  if (D.n < 4 || !PLAN.us || !PLAN.opp) { B.innerHTML = '<div class="empty"><b>Pas assez de matchs</b>Il faut au moins 4 équipes avec des matchs importés sur la période.</div>'; $('#planSub').textContent = ''; return; }
-  const us = PLAN.us, op = PLAN.opp, [cU, cO] = clubPair(us, op);
-  $('#planSub').textContent = `${D.lg.length} matchs de la ligue · rangs sur ${D.n} équipes`;
+function reportPlan(R, TN) {
+  const D = planData(R.plJ), us = R.plUs, op = R.plOpp;
+  if (D.n < 4 || !us || !op || !D.T[us] || !D.T[op]) return '<div class="empty"><b>Pas assez de matchs</b>Il faut au moins 4 équipes avec des matchs importés, et des matchs pour les deux équipes choisies.</div>';
+  const [cU, cO] = clubPair(us, op);
   // en-tête : forme, bilan
   const res = id => D.lg.filter(m => m.home.id === id || m.away.id === id).sort((a, b) => a.date - b.date).map(m => { const h = m.home.id === id, gf = m.score[h ? 0 : 1], ga = m.score[h ? 1 : 0]; return {r: gf > ga ? 'V' : gf === ga ? 'N' : 'D', gf, ga, opp: h ? m.away.id : m.home.id, j: m.j, h}; });
   const pts = id => res(id).reduce((t, x) => t + (x.r === 'V' ? 3 : x.r === 'N' ? 1 : 0), 0);
@@ -7852,14 +7815,9 @@ function renderPlan() {
   h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Coups de pied arrêtés</h2><p class="sub">Leur menace sur CPA face à notre défense, et l’inverse (valeurs par match, rangs sur la ligue)</p></div></div>${cpaPlanHTML(D, us, op, TN, cU, cO)}</div>`;
   h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Forme récente</h2><p class="sub">5 derniers matchs comparés à toute la période : un changement net peut signaler un nouveau système, un nouvel entraîneur ou des absences</p></div></div><div class="plan-keys">${formHTML(D, op, TN, cO)}${formHTML(D, us, TN, cU)}</div></div>`;
   h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Adversaires au style proche</h2><p class="sub">Comment nous avons fait contre les équipes qui jouent comme ${esc(TN[op])}</p></div></div>${similarHTML(D, us, op, TN)}</div>`;
-  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Notes du staff sur ${esc(TN[op])}</h2><p class="sub">Partagées avec tous les comptes ; seuls les Masters peuvent les modifier</p></div></div>${notesHTML(op, TN)}</div>`;
   h += `<div class="card"><div class="card-head"><div><h2>Profils comparés</h2><p class="sub">Longueur de la barre = rang dans la ligue (barre pleine = meilleure équipe sur l’indicateur, sens « défensif » inversé : moins de xG concédés = barre plus longue). Valeurs par match au centre.</p></div></div>${fly}</div>`;
-  B.innerHTML = h;
+  return `<div class="plan-wrap"><p class="sub" style="margin:0 0 10px">${D.lg.length} matchs de la ligue${R.plJ ? ` jusqu’à la J${R.plJ}` : ''} · rangs sur ${D.n} équipes</p>${h}</div>`;
 }
-document.addEventListener('change', e => {
-  if (e.target.id === 'planUs') { PLAN.us = e.target.value; try { localStorage.setItem('dash-plan-us', PLAN.us); } catch (x) {} renderPlan(); }
-  else if (e.target.id === 'planOpp') { PLAN.opp = e.target.value; renderPlan(); } });
-document.addEventListener('click', e => { if (e.target.id === 'planPrint') window.print(); else if (e.target.id === 'planNoteSave') notesSave(PLAN.opp); });
 /* =====================================================================
    Scouting : transferts, absences et matchs joués (API-Football via la fonction or-scout),
    valeurs marchandes saisies à la main, et nos propres données (physique, explosivité)
