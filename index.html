@@ -1611,7 +1611,7 @@ async function importFiles(list) {
 }
 
 /* ---------- Tracking : positions et trajectoire du ballon autour des corners ---------- */
-const TRK_VER = 3, SPD_VER = 4, BU_VER = 2, CEL_VER = 2, CEL_LANE = 7, LN_VER = 1, LN_WIN = 50, LN_SPREAD = 45, LN_HYST = 3;
+const TRK_VER = 3, SPD_VER = 4, BU_VER = 2, CEL_VER = 2, CEL_LANE = 7, LN_VER = 2, LN_WIN = 50, LN_SPREAD = 45, LN_HYST = 3;
 const cornerKey = c => c.per + '|' + Math.round(c.gc * 10);
 async function procTracking(m, file) {
   const C = [...((m.ev && m.ev.corners) || []).map(c => ({...c, _k: 'c', _o: c})), ...((m.ev && m.ev.fks) || []).map(c => ({...c, _k: 'f', _o: c}))];
@@ -1688,10 +1688,13 @@ async function procTracking(m, file) {
       if (d < CPOS[w.i][2]) { CPOS[w.i][1] = pos(); CPOS[w.i][2] = d; } } };
   // Lignes adverses à chaque passe : positions moyennes sur les 2 s avant la passe (1 image sur 2), poste Opta du moment comme point de départ,
   // puis chaque joueur rejoint la ligne (défense, milieu, attaque) dont la hauteur médiane est la plus proche
-  const PSS = (m.ev && m.ev.passes) || [], FW = new Map(), ACC = PSS.map(() => null);
+  const PSS = (m.ev && m.ev.passes) || [], FW = new Map(), ACC = PSS.map(() => null), ACC2 = PSS.map(() => null);
   PSS.forEach((c, i) => { if (c.fi == null || !c.per) return; for (let f = c.fi; f >= c.fi - LN_WIN; f -= 2) { const k = c.per + '|' + f; (FW.get(k) || FW.set(k, []).get(k)).push(i); } });
   const lnFrame = (per, o, list) => { for (const i of list) { const c = PSS[i], pr = m.periods.find(p => p.n === per) || {}, attHome = c.tm === m.home.id, sgn = (attHome === (pr.hap !== false)) ? 1 : -1;
       const A = ACC[i] || (ACC[i] = {}); for (const p of ((attHome ? o.awayPlayers : o.homePlayers) || [])) { if (!p.playerId || !p.xyz) continue; const a = A[p.playerId] || (A[p.playerId] = [0, 0, 0]);
+        a[0] += nxD(sgn * p.xyz[0]); a[1] += (WW / 2 - sgn * p.xyz[1]) / WW * 68; a[2]++; }
+      // équipe qui a le ballon (même repère) : sa structure en possession
+      const B2 = ACC2[i] || (ACC2[i] = {}); for (const p of ((attHome ? o.homePlayers : o.awayPlayers) || [])) { if (!p.playerId || !p.xyz) continue; const a = B2[p.playerId] || (B2[p.playerId] = [0, 0, 0]);
         a[0] += nxD(sgn * p.xyz[0]); a[1] += (WW / 2 - sgn * p.xyz[1]) / WW * 68; a[2]++; } } };
   const inCW = (per, fi) => CW.some(w => w.per === per && fi >= w.a && fi <= w.b && (fi === w.a || fi % 2 === 0));
   const take = line => { const mm = rx.exec(line.slice(0, 100)); if (!mm) return; const per = +mm[1], fi = +mm[2], gc = +mm[3];
@@ -1709,19 +1712,26 @@ async function procTracking(m, file) {
     m.bus = {v: BU_VER, n: BU.length, L: BU.map(w => w.N.length >= 4 ? [mode(w.N), med(w.P)] : null)}; }
   { const RL = (m.ev && m.ev.roles) || {}, med = a => { const b = a.slice().sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
     const roleAt = (tm, per, sec) => { let r = null; for (const x of RL[tm] || []) { if (x[0] < per || (x[0] === per && x[1] <= sec)) r = x[2]; else break; } return r || {}; };
-    m.lnz = {v: LN_VER, n: PSS.length, L: PSS.map((c, i) => { const A = ACC[i]; if (!A) return null; const dtm = c.tm === m.home.id ? m.away.id : m.home.id;
-      const RO = roleAt(dtm, c.per, (c.per === 2 ? c.mi - 45 : c.mi) * 60);
-      const pl = Object.entries(A).filter(([pid, a]) => a[2] >= 5 && RO[pid] !== 'G').map(([pid, a]) => ({pid, x: a[0] / a[2], y: a[1] / a[2], g: RO[pid] || null}));
+    // répartition en lignes (défense, milieu, attaque) : poste Opta au départ, puis ligne la plus proche en profondeur (hystérésis LN_HYST)
+    const toLines = (A, RO) => { const pl = Object.entries(A).filter(([pid, a]) => a[2] >= 5 && RO[pid] !== 'G').map(([pid, a]) => ({pid, x: a[0] / a[2], y: a[1] / a[2], g: RO[pid] || null}));
       if (pl.length < 8) return null;
       if (!Object.keys(RO).length) { const d = pl.slice().sort((a, b) => b.x - a.x); if (d[0].x - d[1].x > 12) pl.splice(pl.indexOf(d[0]), 1); }   // sans postes : gardien = joueur isolé le plus reculé
       for (const p of pl) if (!p.g) p.g = 'M';
       for (let it = 0; it < 2; it++) { const M = {}; for (const r of 'DMA') { const xs = pl.filter(p => p.g === r).map(p => p.x); if (xs.length) M[r] = med(xs); }
         // changement de ligne seulement si le joueur est nettement plus près d'une autre ligne (3 m d'écart au moins) : on garde le poste Opta sinon
         let ch = 0; for (const p of pl) { if (M[p.g] == null) continue; let b = p.g, bd = Math.abs(p.x - M[p.g]) - LN_HYST; for (const r in M) { const d = Math.abs(p.x - M[r]); if (r !== p.g && d < bd) { bd = d; b = r; } } if (b !== p.g) { p.g = b; ch++; } } if (!ch) break; }
+      return pl; };
+    m.lnz = {v: LN_VER, n: PSS.length, L: PSS.map((c, i) => { const A = ACC[i]; if (!A) return null; const dtm = c.tm === m.home.id ? m.away.id : m.home.id, sec = (c.per === 2 ? c.mi - 45 : c.mi) * 60;
+      const pl = toLines(A, roleAt(dtm, c.per, sec)); if (!pl) return null;
       const xs = pl.map(p => p.x), inst = Math.max(...xs) - Math.min(...xs) <= LN_SPREAD ? 1 : 0, shape = ['D', 'M', 'A'].map(r => pl.filter(p => p.g === r).length).join('-');
       let mask = 0; if (c.c) [['A', 1], ['M', 2], ['D', 4]].forEach(([r, b]) => { const G = pl.filter(p => p.g === r); if (!G.length) return; const dx = med(G.map(p => p.x)), ys = G.map(p => p.y);
         if (c.x0 < dx - .5 && c.x1 > dx + .5) { const yc = c.y0 + (dx - c.x0) / (c.x1 - c.x0) * (c.y1 - c.y0); if (yc >= Math.min(...ys) - 3 && yc <= Math.max(...ys) + 3) mask |= b; } });
-      return [mask, shape, inst]; })}; }
+      // bloc de l'équipe qui défend (repère de l'attaquant) : hauteur de sa ligne de défense depuis son propre but, longueur et largeur du bloc
+      const Dl = pl.filter(p => p.g === 'D'), dLine = Dl.length ? Math.round((105 - med(Dl.map(p => p.x))) * 10) / 10 : null, ys = pl.map(p => p.y);
+      const bLen = Math.round((Math.max(...xs) - Math.min(...xs)) * 10) / 10, bWid = Math.round((Math.max(...ys) - Math.min(...ys)) * 10) / 10;
+      // équipe qui a le ballon : structure en possession et joueurs restés derrière le ballon (sécurité défensive)
+      let aShape = null, rest = null; const B2 = ACC2[i]; if (B2) { const pa = toLines(B2, roleAt(c.tm, c.per, sec)); if (pa) { aShape = ['D', 'M', 'A'].map(r => pa.filter(p => p.g === r).length).join('-'); rest = pa.filter(p => p.x < c.x0 - 2).length; } }
+      return [mask, shape, inst, aShape, dLine, bLen, bWid, rest]; })}; }
   m.cel = {v: CEL_VER, n: CRY.length, L: CRY.map((c, i) => { const [A, B, dB] = CPOS[i]; if (!A || !B || dB > 4) return null;
     // adversaire éliminé : entre le ballon et son but au départ, derrière le ballon à l'arrivée,
     // et à moins de CEL_LANE m de la trajectoire de la conduite au départ (couloir de 7 m de chaque côté)
@@ -7741,6 +7751,54 @@ async function notesSave(op) {
     $('#planNoteMsg').textContent = 'Enregistré · ' + fmtDate(row.updated_at); }
   catch (e) { $('#planNoteMsg').textContent = 'Erreur : ' + (e.message || e); }
 }
+// Structure de jeu (tracking : lignes calculées à chaque passe) et transitions (événements Opta)
+const LOSS_T = e => (e.t === 1 && !e.o) || e.t === 50 || ((e.t === 61 || e.t === 3) && !e.o);
+const REGAIN_T = e => e.t === 49 || e.t === 8 || e.t === 74 || (e.t === 7 && e.o);
+function structOf(ms, tid) {
+  const R = {aSh: {}, nA: 0, rest: [], dSh: {}, nD: 0, zone: [[], [], []], len: [[], [], []], wid: [], loss: 0, reg5: 0, shot15: 0, trig: {back: [0, 0], wide: [0, 0], mid: [0, 0]}, nM: 0, nOld: 0};
+  for (const m of ms) { if (!m.ev || (m.home.id !== tid && m.away.id !== tid)) continue;
+    const ev = m.ev, LZ = lnzOf(m);
+    if (LZ) { R.nM++; (ev.passes || []).forEach((c, i) => { const z = LZ[i]; if (!z || z[3] === undefined) return;
+      if (c.tm === tid) { if (z[3]) { R.aSh[z[3]] = (R.aSh[z[3]] || 0) + 1; R.nA++; } if (z[7] != null && c.x0 > 52.5) R.rest.push(z[7]); }
+      else { if (z[2]) { R.dSh[z[1]] = (R.dSh[z[1]] || 0) + 1; R.nD++; } const k = c.x0 < 35 ? 0 : c.x0 < 70 ? 1 : 2; if (z[4] != null) R.zone[k].push(z[4]); if (z[5] != null) R.len[k].push(z[5]); if (z[6] != null && z[2]) R.wid.push(z[6]); } }); }
+    else R.nOld++;
+    // transitions : après une perte, récupération en moins de 5 s ? tir adverse en moins de 15 s ?
+    const O = (ev.opta || []).filter(e => e.per).map(e => ({...e, ta: minAbs(m, e.per, e.mi) * 60})).sort((a, b) => a.ta - b.ta);
+    const shotsA = (ev.shots || []).filter(x => x.per && x.tm !== tid).map(x => minAbs(m, x.per, x.mi) * 60);
+    O.forEach((e, i) => { if (e.tm !== tid || !LOSS_T(e)) return; R.loss++;
+      for (let j = i + 1; j < O.length && O[j].ta - e.ta <= 5; j++) if (O[j].ta > e.ta && ((O[j].tm === tid && REGAIN_T(O[j])) || (O[j].tm !== tid && LOSS_T(O[j])))) { R.reg5++; break; }
+      if (shotsA.some(t => t > e.ta && t - e.ta <= 15)) R.shot15++; });
+    // déclencheurs de pressing : passes adverses réussies dans leur moitié, suivies en moins de 4 s d'une récupération ou d'une perte adverse
+    for (const c of ev.passes || []) { if (c.tm === tid || !c.c || c.x1 >= 52.5 || c.mi == null) continue; const t0 = c.mi * 60;
+      const k = c.x1 < c.x0 - 3 ? 'back' : (c.y1 < 15 || c.y1 > 53) ? 'wide' : 'mid'; R.trig[k][1]++;
+      if (O.some(e => e.ta > t0 && e.ta - t0 <= 4 && ((e.tm === tid && REGAIN_T(e)) || (e.tm !== tid && LOSS_T(e))))) R.trig[k][0]++; }
+  }
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  R.restAvg = avg(R.rest); R.zoneAvg = R.zone.map(avg); R.lenAvg = R.len.map(avg); R.widAvg = avg(R.wid);
+  R.reg5Pct = R.loss ? R.reg5 / R.loss * 100 : null; R.shot15Pct = R.loss ? R.shot15 / R.loss * 100 : null;
+  return R;
+}
+const STRUCT_MEMO = new Map();
+function structMemo(ms, tid) { const k = DATA_VER + '|' + tid + '|' + ms.length + '|' + (ms[0] && ms[0].id); let r = STRUCT_MEMO.get(k); if (!r) { r = structOf(ms, tid); STRUCT_MEMO.set(k, r); if (STRUCT_MEMO.size > 80) STRUCT_MEMO.delete(STRUCT_MEMO.keys().next().value); } return r; }
+function structHTML(D, id, TN, c) {
+  const R = structMemo(D.lg, id), all = D.ids.map(x => structMemo(D.lg, x)), rk = (f, dir) => { const v = f(R); if (v == null) return ''; const n = all.filter(o => { const w = f(o); return w != null && (dir > 0 ? w > v : w < v); }).length + 1; return ` <small class="muted">(${ordFr(n)}/${all.filter(o => f(o) != null).length})</small>`; };
+  const top = (C, n) => { const t = Object.values(C).reduce((a, b) => a + b, 0) || 1; return Object.entries(C).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<b>${k}</b> ${Math.round(v / t * 100)} %`).join(' · '); };
+  const tr = R.trig, tot = tr.back[1] + tr.wide[1] + tr.mid[1], base = tot ? (tr.back[0] + tr.wide[0] + tr.mid[0]) / tot : 0;
+  const tl = {back: 'Passe en retrait', wide: 'Passe vers un côté', mid: 'Passe dans l’axe'};
+  const trig = Object.keys(tr).filter(k => tr[k][1] >= 15).map(k => ({k, r: tr[k][0] / tr[k][1]})).sort((a, b) => b.r - a.r);
+  const tracking = R.nM ? `<tr><td class="txt">Structure en possession</td><td class="txt">${R.nA ? top(R.aSh) : '—'}</td></tr>
+      <tr><td class="txt">Joueurs restés derrière le ballon (ballon dans le camp adverse)</td><td class="txt">${R.restAvg != null ? fmt(R.restAvg, 1) + rk(o => o.restAvg, 1) : '—'}</td></tr>
+      <tr><td class="txt">Système sans ballon (bloc installé)</td><td class="txt">${R.nD ? top(R.dSh) : '—'}</td></tr>
+      <tr><td class="txt">Hauteur de sa ligne de défense (m de son but)</td><td class="txt">${['quand l’adversaire relance', 'au milieu', 'dans ses 35 m'].map((l, i) => R.zoneAvg[i] != null ? `${l} : <b>${fmt(R.zoneAvg[i], 0)} m</b>` : '').filter(Boolean).join(' · ')}</td></tr>
+      <tr><td class="txt">Longueur du bloc (m)</td><td class="txt">${R.lenAvg[1] != null ? `<b>${fmt(R.lenAvg[1], 0)} m</b> au milieu${rk(o => o.lenAvg[1], -1)}` : '—'}${R.widAvg != null ? ` · largeur ${fmt(R.widAvg, 0)} m` : ''}</td></tr>`
+    : `<tr><td colspan="2" class="txt muted">Structure (tracking) : réimportez les fichiers insight.jsonl et tracking-produced.jsonl${R.nOld ? ` (${R.nOld} match(s))` : ''}.</td></tr>`;
+  return `<div class="plan-tm" style="--c:${c}"><h3 style="font-size:15px">${esc(TN[id])}</h3><table class="gkz ptz"><tr><th class="txt">Tracking</th><th class="txt"></th></tr>${tracking}
+    <tr><th class="txt">Transitions</th><th class="txt"></th></tr>
+    <tr><td class="txt">Ballons récupérés dans les 5 s après une perte (contre-pressing)</td><td class="txt">${R.reg5Pct != null ? `<b>${fmt(R.reg5Pct, 0)} %</b>${rk(o => o.reg5Pct, 1)}` : '—'}</td></tr>
+    <tr><td class="txt">Pertes suivies d’un tir adverse dans les 15 s</td><td class="txt">${R.shot15Pct != null ? `<b>${fmt(R.shot15Pct, 1)} %</b>${rk(o => o.shot15Pct, -1)}` : '—'}</td></tr>
+    <tr><th class="txt">Déclencheurs de pressing</th><th class="txt"></th></tr>
+    <tr><td class="txt" colspan="2">${trig.length ? trig.map(t => `${tl[t.k]} : <b>${fmt(t.r * 100, 0)} %</b> de récupérations ou pertes provoquées en 4 s${t.r > base * 1.2 ? ' <span class="sc-tag" style="background:#c6282822">déclencheur</span>' : ''}`).join('<br>') : '—'}<br><small class="muted">Passes adverses réussies dans leur moitié ; moyenne ${fmt(base * 100, 0)} %.</small></td></tr></table></div>`;
+}
 // profils comparés : percentile de chaque équipe (à droite = mieux)
 const PLAN_FLY = [['Attaque', [['xg', 1], ['sh', 1], ['xgsh', 1], ['f3All', 1], ['box', 1], ['crO', 1], ['cpaXgP', 1]]],
   ['Possession et progression', [['possPct', 1], ['passPct', 1], ['lb', 1], ['prog', 1], ['carryProg', 1], ['vert', 1], ['blongPct', 1]]],
@@ -7789,6 +7847,7 @@ function renderPlan() {
       fly += `<div class="l" style="--c:${cU}" title="${esc(`${TN[us]} : ${fmt(vu, d)} · ${D.rank(k, us, dir)}e/${D.n}`)}"><i style="width:${pu || 0}%"></i></div><div class="m"><b>${esc(TAC[k].l)}</b>${fmt(vu, d)} · ${fmt(vo, d)}</div><div class="r" style="--c:${cO}" title="${esc(`${TN[op]} : ${fmt(vo, d)} · ${D.rank(k, op, dir)}e/${D.n}`)}"><i style="width:${po || 0}%"></i></div>`; } }
   fly += '</div>';
   h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Selon le score et le temps de jeu</h2><p class="sub">Comment chaque équipe change quand elle mène, est à égalité ou est menée, et avant / après la 60e (minutes jouées dans chaque situation, valeurs ramenées à 90 min ; « — » = moins de 20 minutes)</p></div></div><div class="plan-keys">${gameStateHTML(D.lg, op, TN, cO)}${gameStateHTML(D.lg, us, TN, cU)}</div></div>`;
+  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Structure et transitions</h2><p class="sub">Comment chaque équipe s’organise avec et sans ballon (tracking, positions moyennes sur les 2 s avant chaque passe), réagit à la perte, et ce qui déclenche son pressing. Rangs sur la ligue entre parenthèses.</p></div></div><div class="plan-keys">${structHTML(D, op, TN, cO)}${structHTML(D, us, TN, cU)}</div></div>`;
   h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Duels par couloir</h2><p class="sub">Joueur le plus aligné à chaque poste sur les 6 derniers matchs (poste de départ sur la feuille de match), face au joueur adverse du couloir opposé. En gras : l’avantage. Explosivité (A0) et vitesse : tracking ; duels et dribbles : Opta.</p></div></div>${duelsHTML(D.lg, us, op, TN, cU, cO)}</div>`;
   h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Coups de pied arrêtés</h2><p class="sub">Leur menace sur CPA face à notre défense, et l’inverse (valeurs par match, rangs sur la ligue)</p></div></div>${cpaPlanHTML(D, us, op, TN, cU, cO)}</div>`;
   h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Forme récente</h2><p class="sub">5 derniers matchs comparés à toute la période : un changement net peut signaler un nouveau système, un nouvel entraîneur ou des absences</p></div></div><div class="plan-keys">${formHTML(D, op, TN, cO)}${formHTML(D, us, TN, cU)}</div></div>`;
