@@ -32,7 +32,7 @@ function adminKey(): string {
 const AF = "https://v3.football.api-sports.io";
 // Ligue 1 = 61, Ligue 2 = 62 chez API-Football ; saison = année de début (2026 pour 2026/27)
 const LEAGUES = [61, 62];
-let quota: { left: number | null; limit: number | null } = { left: null, limit: null };
+let quota: { left: number | null; limit: number | null; minLeft?: number | null } = { left: null, limit: null, minLeft: null };
 // message d'API-Football quand l'abonnement ne couvre pas une saison (offre gratuite)
 const PLAN_RE = /plan|subscription|do not have access/i;
 
@@ -42,7 +42,10 @@ async function af(path: string, params: Record<string, string | number>) {
   const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
   const r = await fetch(`${AF}${path}?${qs}`, { headers: { "x-apisports-key": key } });
   const left = r.headers.get("x-ratelimit-requests-remaining"), limit = r.headers.get("x-ratelimit-requests-limit");
-  if (left != null) quota = { left: +left, limit: limit != null ? +limit : null };
+  if (left != null) quota = { left: +left, limit: limit != null ? +limit : null, minLeft: quota.minLeft };
+  const perMin = r.headers.get("x-ratelimit-remaining");   // limite par minute (10 / min avec l'offre gratuite)
+  if (perMin != null) quota.minLeft = +perMin;
+  if (r.status === 429) throw new Error("API-Football : trop d'appels en une minute, réessayez dans une minute.");
   if (!r.ok) throw new Error(`API-Football : erreur ${r.status} sur ${path}`);
   const j = await r.json();
   const errs = j.errors && (Array.isArray(j.errors) ? j.errors : Object.values(j.errors));
@@ -104,10 +107,18 @@ async function fetchPlayer(id: number, nSeasons = 4) {
 type Sync = { key: string; league_id: number; season: number; name?: string; country?: string; state: any; done: boolean; players: number; calls: number };
 async function runSync(admin: any, row: Sync, maxCalls: number, t0: number) {
   const st = row.state = row.state || {}; st.step = st.step || "teams"; st.ids = st.ids || [];
-  let calls = 0;
+  let calls = 0, failed: Error | null = null;
   const canGo = () => calls < maxCalls && (quota.left == null || quota.left > 2) && Date.now() - t0 < 110000;
-  const call = async (path: string, params: Record<string, string | number>) => { calls++; return await af(path, params); };
+  const call = async (path: string, params: Record<string, string | number>) => {
+    // limite par minute atteinte : on attend la minute suivante si le temps le permet
+    if (quota.minLeft != null && quota.minLeft <= 1) {
+      if (Date.now() - t0 > 45000) throw new Error("__pause__");
+      await new Promise((r) => setTimeout(r, 61000)); quota.minLeft = null;
+    }
+    calls++; return await af(path, params);
+  };
   const L = row.league_id, Y = row.season;
+  try {
   while (!row.done && canGo()) {
     if (st.step === "teams") {
       const j = await call("/teams", { league: L, season: Y });
@@ -181,9 +192,11 @@ async function runSync(admin: any, row: Sync, maxCalls: number, t0: number) {
       st.si += 20;
     } else { row.done = true; }
   }
+  } catch (e) { if ((e as Error).message !== "__pause__") failed = e as Error; }
   row.calls = (row.calls || 0) + calls;
   const { error } = await admin.from("scout_sync").upsert({ key: row.key, league_id: L, season: Y, name: row.name ?? null, country: row.country ?? null, state: st, done: row.done, players: row.players || 0, calls: row.calls, updated_at: new Date().toISOString() });
   if (error) throw error;
+  if (failed) throw failed;   // l'avancement est enregistré avant de signaler l'erreur
   return { key: row.key, step: st.step, done: row.done, players: row.players || 0, callsRun: calls, page: st.page, pages: st.pages, ti: st.ti, teams: (st.teams || []).length, si: st.si };
 }
 

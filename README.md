@@ -67,13 +67,13 @@ Installation :
    Si le quota du jour est épuisé, **Continuer** le lendemain : la synchronisation reprend au même endroit.
 6. Pour un joueur de nos matchs : **Retrouver sa fiche** cherche d'abord dans la base synchronisée (aucun appel), puis sur API-Football si besoin.
 
-**Synchronisation automatique chaque nuit (facultatif)** : elle poursuit tous les championnats non terminés avec le quota du jour.
+**Synchronisation automatique chaque nuit (facultatif)** : toutes les 10 minutes entre 2 h et 7 h (heure de Paris), elle poursuit tous les championnats non terminés avec le quota du jour.
 1. Edge Functions → Secrets → ajouter `SCOUT_CRON_SECRET` = un mot de passe long inventé (ex. 30 caractères au hasard).
 2. SQL Editor → coller, en remplaçant `MON_SECRET` par la même valeur, puis **Run** :
 ```sql
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
-select cron.schedule('or-scout-nuit', '17 3 * * *', $$
+select cron.schedule('or-scout-nuit', '*/10 1-5 * * *', $$
   select net.http_post(
     url := 'https://azxuhcdrhoxyusmayjjn.supabase.co/functions/v1/or-scout',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'MON_SECRET'),
