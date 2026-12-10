@@ -328,6 +328,26 @@ details.det{padding:12px 16px}details.det summary{cursor:pointer;font-size:14px}
 .h2h-vs{align-self:center;font-weight:800;color:var(--text-3);font-size:15px}
 .sc-side{align-self:start}
 .sc-js{display:flex;flex-wrap:wrap;gap:3px;margin-top:10px}.sc-j{width:22px;height:22px;border-radius:4px;display:grid;place-items:center;font-size:10px;color:#fff;cursor:default}
+.plan-ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:14px}.plan-ctl label{display:flex;flex-direction:column;font-size:12px;color:var(--text-2);gap:3px}
+.plan-ctl select{min-width:220px}.plan-vs{font-weight:700;color:var(--text-3);padding-bottom:8px}
+.plan-hd{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:stretch}.plan-tm{border:1px solid var(--border);border-radius:12px;padding:14px;border-top:4px solid var(--c)}
+.plan-tm h3{margin:0 0 6px;font-size:17px;display:flex;align-items:center;gap:8px}.plan-tm .pt-row{margin-top:8px}
+.plan-form{display:flex;gap:4px;margin-top:4px}.plan-form span{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.plan-mid{display:flex;align-items:center;font-size:22px;font-weight:800;color:var(--text-3)}
+.plan-keys{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:1000px){.plan-keys,.plan-hd{grid-template-columns:1fr}}
+.plan-k{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px;border-left:5px solid var(--kc)}
+.plan-k h4{margin:0 0 4px;font-size:14px;display:flex;justify-content:space-between;gap:8px}.plan-k h4 small{font-weight:600;color:var(--text-3);white-space:nowrap}
+.plan-k p{margin:0 0 8px;font-size:13px;line-height:1.4}
+.plan-bar{display:grid;grid-template-columns:150px 1fr 120px;gap:8px;align-items:center;font-size:12px;margin:3px 0}
+.plan-bar .tr{height:9px;border-radius:5px;background:var(--grid);position:relative;overflow:hidden}.plan-bar .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--c)}
+.plan-bar .tr b{position:absolute;left:50%;top:-2px;bottom:-2px;border-left:1px dashed var(--text-3)}.plan-bar .v{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2)}
+.plan-fly{display:grid;grid-template-columns:1fr 210px 1fr;gap:6px 10px;align-items:center;font-size:12.5px}
+.plan-fly .l,.plan-fly .r{height:12px;background:var(--grid);border-radius:6px;position:relative;overflow:hidden}
+.plan-fly .l i{position:absolute;right:0;top:0;bottom:0;background:var(--c);border-radius:6px}.plan-fly .r i{position:absolute;left:0;top:0;bottom:0;background:var(--c);border-radius:6px}
+.plan-fly .m{text-align:center;color:var(--text-2)}.plan-fly .m b{display:block;color:var(--text);font-size:12.5px}
+.plan-fly .hd{font-weight:700;font-size:13px}.plan-fly .grp{grid-column:1/-1;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-top:8px;font-weight:700}
+.plan-style{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plan-style ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
+@media print{.plan-ctl{display:none}}
 .sc-list{max-height:72vh;overflow:auto;border-top:1px solid var(--grid);margin-top:8px}
 .sc-it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 6px;border-bottom:1px solid var(--grid);cursor:pointer;font-size:13px}
 .sc-it:hover{background:var(--surface-2)}.sc-it.on{background:var(--surface-2);box-shadow:inset 3px 0 0 var(--s1)}
@@ -469,6 +489,7 @@ input.j{width:64px}
     <button role="tab" data-tab="tac" aria-selected="false">Analyse tactique</button>
     <button role="tab" data-tab="phy" aria-selected="false">Physique</button>
     <button role="tab" data-tab="rep" aria-selected="false">Rapports</button>
+    <button role="tab" data-tab="plan" aria-selected="false">Plan de match</button>
     <button role="tab" data-tab="scout" aria-selected="false">Scouting</button>
     <button role="tab" data-tab="data" aria-selected="true">Données</button>
     <button role="tab" data-tab="acc" aria-selected="false" hidden>Comptes</button>
@@ -1015,6 +1036,17 @@ input.j{width:64px}
 </section>
 
 <!-- ============ COMPTES (Master) ============ -->
+<section class="panel" id="panel-plan">
+  <div class="card plan-ctl">
+    <label>Notre équipe<select id="planUs"></select></label>
+    <span class="plan-vs">contre</span>
+    <label>Adversaire<select id="planOpp"></select></label>
+    <span class="muted" id="planSub" style="font-size:12.5px"></span>
+    <button class="btn" id="planPrint" style="margin-left:auto">Exporter en PDF</button>
+  </div>
+  <div id="planBody"></div>
+</section>
+
 <section class="panel" id="panel-scout">
   <div class="grid">
     <div class="card c12" id="scSyncCard" hidden>
@@ -6381,6 +6413,7 @@ function render(healing) {
     else if (S.tab === 'rep') renderReport();
     else if (S.tab === 'acc' && !ACC.loaded) loadAccounts();
     else if (S.tab === 'scout') renderScout();
+    else if (S.tab === 'plan') renderPlan();
   } catch (e) { showRenderError(e); }
   renderData();
   healCharts();
@@ -7514,6 +7547,123 @@ function startApp() {
   (btn && !btn.hidden ? btn : document.querySelector('nav.tabs button[data-tab="data"]')).click();
 }
 
+/* =====================================================================
+   Plan de match : nos forces face à leurs faiblesses (opportunités) et leurs forces face à nos faiblesses (menaces),
+   profils comparés, style de jeu de l'adversaire. Rangs et percentiles calculés sur toute la ligue (journées filtrées).
+   ===================================================================== */
+const PLAN = {us: null, opp: null};
+try { PLAN.us = localStorage.getItem('dash-plan-us'); } catch (e) {}
+const PM_CACHE = new WeakMap();
+function aggOne(m) { let r = PM_CACHE.get(m); if (!r) { r = aggTacticalRaw([m], ALLQ).T; PM_CACHE.set(m, r); } return r; }
+// ce que les adversaires d'une équipe ont produit contre elle (pour les xG concédés par type de possession)
+function concededAgg(ms, tid) {
+  const o = {mp: 0, xg_tr: 0, xg_pl: 0, xg_sp: 0, xg_di: 0};
+  for (const m of ms) { if (m.home.id !== tid && m.away.id !== tid) continue; const opp = m.home.id === tid ? m.away.id : m.home.id, T = aggOne(m)[opp]; if (!T) continue; o.mp++; for (const k of ['xg_tr', 'xg_pl', 'xg_sp', 'xg_di']) o[k] += T[k] || 0; }
+  return o;
+}
+function planData() {
+  const lg = CM().filter(m => m.score && (S.f.j0 == null || m.j >= S.f.j0) && (S.f.j1 == null || m.j <= S.f.j1));
+  const T = aggTactical(lg, ALLQ).T, ids = Object.keys(T).filter(id => T[id].mp);
+  const CA = {}; ids.forEach(id => CA[id] = concededAgg(lg, id));
+  // valeurs « par match » (ou ratio) pour une clé TAC, ou une clé calculée
+  const X = {
+    xgaTr: id => CA[id].mp ? CA[id].xg_tr / CA[id].mp : null, xgaSp: id => CA[id].mp ? CA[id].xg_sp / CA[id].mp : null,
+    lateGf: id => { const b = T[id].byQ, t = b.reduce((a, q) => a + q.gf, 0); return t >= 3 ? b[5].gf / t * 100 : null; },
+    lateGa: id => { const b = T[id].byQ, t = b.reduce((a, q) => a + q.ga, 0); return t >= 3 ? b[5].ga / t * 100 : null; },
+  };
+  const V = (k, id) => X[k] ? X[k](id) : TAC[k] ? val(TAC, k, T[id], 'pm') : null;
+  const pct = (k, id, dir) => { const v = V(k, id); if (v == null) return null; const vs = ids.map(x => V(k, x)).filter(x => x != null); if (vs.length < 3) return null;
+    const below = vs.filter(x => dir > 0 ? x < v : x > v).length, eq = vs.filter(x => x === v).length - 1; return Math.round((below + eq / 2) / (vs.length - 1) * 100); };
+  const rank = (k, id, dir) => { const v = V(k, id); if (v == null) return null; return 1 + ids.filter(x => { const w = V(k, x); return w != null && (dir > 0 ? w > v : w < v); }).length; };
+  return {lg, T, ids, V, pct, rank, n: ids.length};
+}
+const PLAN_LBL = {xgaTr: 'xG concédés en transition / match', xgaSp: 'xG concédés sur CPA (possessions) / match', lateGf: '% de ses buts marqués après la 75e', lateGa: '% de ses buts encaissés après la 75e'};
+const planLbl = k => PLAN_LBL[k] || (TAC[k] && TAC[k].l) || k;
+// Règles : [catégorie, titre, [clé, sens] chez l'équipe qui attaque, [clé, sens] chez l'équipe qui défend (sens = ce qui est « bon » pour l'attaquant), texte]
+const PLAN_RULES = [
+  ['Pressing', 'Presser leur relance', ['recovH', 1], ['lsN', 1], (a, d) => `${d} perd beaucoup de ballons dans son camp et ${a} récupère souvent haut : presser la première relance.`],
+  ['Pressing', 'Les pousser à la faute sous pression', ['pzHPct', 1], ['lsSh', 1], (a, d) => `${a} met beaucoup de pression dans le camp adverse et ${d} concède souvent un tir après une perte : agresser le porteur, attaquer vite après la récupération.`],
+  ['Transition', 'Attaquer vite après la récupération', ['xg_tr', 1], ['xgaTr', 1], (a, d) => `${a} crée beaucoup en transition et ${d} concède beaucoup en transition : jouer vers l’avant dès la récupération.`],
+  ['Centres', 'Les attaquer par les centres', ['crShPct', 1], ['crAShPct', 1], (a, d) => `${a} transforme souvent ses centres en tirs et ${d} défend mal les centres : chercher les côtés et remplir la surface.`],
+  ['Coups de pied arrêtés', 'Les punir sur coups de pied arrêtés', ['cpaXgP', 1], ['cpaXgaP', 1], (a, d) => `${a} est dangereux sur CPA et ${d} concède beaucoup sur CPA : provoquer les fautes et corners, soigner les combinaisons.`],
+  ['Progression', 'Casser leur ligne de défense', ['lnDr', 1], ['lnDCr', 1], (a, d) => `${a} trouve souvent des passes derrière la défense adverse et la ligne de défense de ${d} est souvent cassée : appels dans la profondeur.`],
+  ['Progression', 'Jouer entre leurs lignes', ['lnMr', 1], ['lnMCr', 1], (a, d) => `${a} casse souvent la ligne du milieu et celle de ${d} est souvent franchie : trouver les joueurs entre les lignes.`],
+  ['Zone de vérité', 'Entrer dans leurs 30 derniers mètres', ['f3All', 1], ['e30ShPct', 1], (a, d) => `${a} entre souvent dans le dernier tiers et ${d} concède souvent un tir après ces entrées : multiplier les entrées.`],
+  ['Fin de match', 'Faire la différence en fin de match', ['lateGf', 1], ['lateGa', 1], (a, d) => `${a} marque une grosse part de ses buts après la 75e et ${d} encaisse beaucoup en fin de match : garder de l’énergie et des remplaçants offensifs.`],
+  ['Duels aériens', 'Gagner les duels aériens', ['aerW', 1], ['aerDPct', -1], (a, d) => `${a} gagne beaucoup de duels aériens et ${d} les perd souvent : jeu long et seconds ballons.`],
+];
+function planKeys(D, att, def, TN) {
+  const out = [];
+  for (const [cat, title, [ka, da], [kd, dd], txt] of PLAN_RULES) {
+    const pa = D.pct(ka, att, da), pd = D.pct(kd, def, dd); if (pa == null || pd == null) continue;
+    out.push({cat, title, ka, da, kd, dd, pa, pd, sc: Math.min(pa, pd) * .6 + (pa + pd) / 2 * .4, txt: txt(esc(TN[att]), esc(TN[def]))});
+  }
+  return out.sort((a, b) => b.sc - a.sc);
+}
+function planBar(D, k, id, dir, c, TN) {
+  const v = D.V(k, id), p = D.pct(k, id, dir), r = D.rank(k, id, dir), d = TAC[k] && TAC[k].d != null ? TAC[k].d : 1;
+  return `<div class="plan-bar" style="--c:${c}"><span>${esc(TN[id])}</span><span class="tr"><i style="width:${Math.max(3, p || 0)}%"></i><b></b></span><span class="v"><b>${fmt(v, /Pct|pct|late/.test(k) ? 0 : Math.max(1, d))}</b> · ${r ? ordFr(r) : '–'}/${D.n}</span></div>`;
+}
+function planKeyHTML(K, D, att, def, cA, cD, TN, kind) {
+  const col = kind === 'opp' ? '#2e7d32' : '#c62828', strength = Math.round(K.sc);
+  return `<div class="plan-k" style="--kc:${col}"><h4><span>${esc(K.title)}</span><small>${esc(K.cat)} · ${strength >= 80 ? 'très marqué' : strength >= 65 ? 'marqué' : 'à surveiller'}</small></h4><p>${K.txt}</p>
+    <div style="font-size:11.5px;color:var(--text-3);margin-bottom:2px">${esc(planLbl(K.ka))}</div>${planBar(D, K.ka, att, K.da, cA, TN)}
+    <div style="font-size:11.5px;color:var(--text-3);margin:4px 0 2px">${esc(planLbl(K.kd))}</div>${planBar(D, K.kd, def, K.dd, cD, TN)}</div>`;
+}
+// profils comparés : percentile de chaque équipe (à droite = mieux)
+const PLAN_FLY = [['Attaque', [['xg', 1], ['sh', 1], ['xgsh', 1], ['f3All', 1], ['box', 1], ['crO', 1], ['cpaXgP', 1]]],
+  ['Possession et progression', [['possPct', 1], ['passPct', 1], ['lb', 1], ['prog', 1], ['carryProg', 1], ['vert', 1], ['blongPct', 1]]],
+  ['Défense et pressing', [['xga', -1], ['sha', -1], ['ppda', -1], ['recovH', 1], ['recH', 1], ['aerDPct', 1], ['cpaXgaP', -1]]]];
+function renderPlan() {
+  const TN = teamNames(), D = planData(), ids = D.ids.slice().sort((a, b) => (TN[a] || '').localeCompare(TN[b] || ''));
+  const opts = sel => ids.map(id => `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(TN[id] || id)}</option>`).join('');
+  if (!ids.includes(PLAN.us)) PLAN.us = S.f.team && ids.includes(S.f.team) ? S.f.team : ids[0];
+  if (!ids.includes(PLAN.opp) || PLAN.opp === PLAN.us) {
+    // prochain adversaire inconnu : l'équipe la plus récente affrontée, sinon la suivante dans la liste
+    PLAN.opp = ids.find(id => id !== PLAN.us) || null; }
+  $('#planUs').innerHTML = opts(PLAN.us); $('#planOpp').innerHTML = opts(PLAN.opp);
+  const B = $('#planBody');
+  if (D.n < 4 || !PLAN.us || !PLAN.opp) { B.innerHTML = '<div class="empty"><b>Pas assez de matchs</b>Il faut au moins 4 équipes avec des matchs importés sur la période.</div>'; $('#planSub').textContent = ''; return; }
+  const us = PLAN.us, op = PLAN.opp, [cU, cO] = clubPair(us, op);
+  $('#planSub').textContent = `${D.lg.length} matchs de la ligue · rangs sur ${D.n} équipes`;
+  // en-tête : forme, bilan
+  const res = id => D.lg.filter(m => m.home.id === id || m.away.id === id).sort((a, b) => a.date - b.date).map(m => { const h = m.home.id === id, gf = m.score[h ? 0 : 1], ga = m.score[h ? 1 : 0]; return {r: gf > ga ? 'V' : gf === ga ? 'N' : 'D', gf, ga, opp: h ? m.away.id : m.home.id, j: m.j, h}; });
+  const pts = id => res(id).reduce((t, x) => t + (x.r === 'V' ? 3 : x.r === 'N' ? 1 : 0), 0);
+  const table = D.ids.slice().sort((a, b) => pts(b) - pts(a)), C = teamCodes();
+  const card = (id, c) => { const R = res(id), o = D.T[id], last = R.slice(-5);
+    const tile = (l, v, sub) => `<div class="dng-t"><span>${l}</span><b>${v}</b><small>${sub || '&nbsp;'}</small></div>`;
+    return `<div class="plan-tm" style="--c:${c}"><h3>${logoData(id) ? `<img src="${logoData(id)}" width="24" height="24" alt="" style="object-fit:contain">` : ''}${esc(TN[id])}</h3><div class="muted" style="font-size:12.5px">${ordFr(table.indexOf(id) + 1)} · ${pts(id)} pts en ${R.length} matchs · ${R.filter(x => x.r === 'V').length} V, ${R.filter(x => x.r === 'N').length} N, ${R.filter(x => x.r === 'D').length} D</div>
+      <div class="plan-form">${last.map(x => `<span style="background:${x.r === 'V' ? '#2e7d32' : x.r === 'N' ? '#9e9e9e' : '#c62828'}" title="${esc(`J${x.j} ${x.h ? 'dom.' : 'ext.'} ${C[x.opp] || ''} ${x.gf}-${x.ga}`)}">${x.r}</span>`).join('')}<small class="muted" style="align-self:center;margin-left:4px">5 derniers</small></div>
+      <div class="pt-row">${tile('Buts / match', fmt(o.gf / o.mp, 2), `encaissés ${fmt(o.ga / o.mp, 2)}`)}${tile('xG / match', fmt(o.xg / o.mp, 2), `concédés ${fmt(o.xga / o.mp, 2)}`)}${tile('Possession', fmt(val(TAC, 'possPct', o), 0) + ' %', `PPDA ${fmt(val(TAC, 'ppda', o), 1)}`)}</div></div>`; };
+  let h = `<div class="card" style="margin-bottom:14px"><div class="plan-hd">${card(us, cU)}<div class="plan-mid">VS</div>${card(op, cO)}</div></div>`;
+  // clés du match
+  const OPP = planKeys(D, us, op, TN).filter(k => k.sc >= 55).slice(0, 5), THR = planKeys(D, op, us, TN).filter(k => k.sc >= 55).slice(0, 5);
+  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Les clés du match</h2><p class="sub">Là où nos points forts rencontrent leurs points faibles, et l’inverse. Barres = rang dans la ligue (à droite = plus fort pour l’équipe qui attaque) · trait pointillé = milieu de la ligue.</p></div></div>
+    <div class="plan-keys"><div><h3 style="font-size:15px;margin:0 0 8px;color:#2e7d32">Nos opportunités</h3>${OPP.length ? OPP.map(k => planKeyHTML(k, D, us, op, cU, cO, TN, 'opp')).join('') : '<div class="empty">Pas d’opportunité nette : aucun de nos points forts ne tombe sur un point faible marqué.</div>'}</div>
+    <div><h3 style="font-size:15px;margin:0 0 8px;color:#c62828">Leurs menaces</h3>${THR.length ? THR.map(k => planKeyHTML(k, D, op, us, cO, cU, TN, 'thr')).join('') : '<div class="empty">Pas de menace nette.</div>'}</div></div></div>`;
+  // style de l'adversaire
+  const o = D.T[op], xgS = ['xg_pl', 'xg_tr', 'xg_sp', 'xg_di'].map(k => o[k] || 0), xgT = xgS.reduce((a, b) => a + b, 0) || 1;
+  const lr = (k, dir) => { const r = D.rank(k, op, dir); return r ? `${ordFr(r)}/${D.n}` : '–'; };
+  const st = [];
+  const pp = val(TAC, 'possPct', o); st.push(`<b>${pp >= 52 ? 'Équipe de possession' : pp <= 46 ? 'Équipe qui laisse le ballon' : 'Possession équilibrée'}</b> : ${fmt(pp, 0)} % de possession (${lr('possPct', 1)}), ${fmt(val(TAC, 'npPoss', o), 1)} passes par possession.`);
+  st.push(`<b>Relance</b> : ${fmt(val(TAC, 'blongPct', o), 0)} % de jeu long dans son tiers défensif (${lr('blongPct', 1)}) ; verticalité ${fmt(val(TAC, 'vert', o), 1)} m par possession (${lr('vert', 1)}).`);
+  st.push(`<b>D’où viennent ses xG</b> : attaque placée ${Math.round(xgS[0] / xgT * 100)} %, transition ${Math.round(xgS[1] / xgT * 100)} %, CPA ${Math.round(xgS[2] / xgT * 100)} %, jeu direct ${Math.round(xgS[3] / xgT * 100)} %.`);
+  const ppda = val(TAC, 'ppda', o); st.push(`<b>Sans ballon</b> : PPDA ${fmt(ppda, 1)} (${lr('ppda', -1)}, ${D.rank('ppda', op, -1) <= D.n / 3 ? 'presse fort' : D.rank('ppda', op, -1) > D.n * 2 / 3 ? 'presse peu' : 'pressing moyen'}), récupérations à ${fmt(val(TAC, 'recH', o), 0)} m de son but en moyenne (${lr('recH', 1)}).`);
+  st.push(`<b>Défense</b> : ${fmt(o.sha / o.mp, 1)} tirs et ${fmt(o.xga / o.mp, 2)} xG concédés par match (${lr('xga', -1)}) ; ${fmt(val(TAC, 'crAShPct', o), 0)} % des centres concédés mènent à un tir.`);
+  h += `<div class="card" style="margin-bottom:14px"><div class="card-head"><div><h2>Comment joue ${esc(TN[op])}</h2><p class="sub">Résumé automatique, rangs sur la ligue</p></div></div><ul style="margin:0;padding-left:18px;font-size:13.5px;line-height:1.6">${st.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
+  // profils comparés
+  let fly = `<div class="plan-fly"><div class="hd" style="text-align:right;color:${cU}">${esc(TN[us])}</div><div></div><div class="hd" style="color:${cO}">${esc(TN[op])}</div>`;
+  for (const [g, L] of PLAN_FLY) { fly += `<div class="grp">${g}</div>`;
+    for (const [k, dir] of L) { const pu = D.pct(k, us, dir), po = D.pct(k, op, dir), vu = D.V(k, us), vo = D.V(k, op), d = TAC[k].d != null ? TAC[k].d : 1;
+      fly += `<div class="l" style="--c:${cU}" title="${esc(`${TN[us]} : ${fmt(vu, d)} · ${D.rank(k, us, dir)}e/${D.n}`)}"><i style="width:${pu || 0}%"></i></div><div class="m"><b>${esc(TAC[k].l)}</b>${fmt(vu, d)} · ${fmt(vo, d)}</div><div class="r" style="--c:${cO}" title="${esc(`${TN[op]} : ${fmt(vo, d)} · ${D.rank(k, op, dir)}e/${D.n}`)}"><i style="width:${po || 0}%"></i></div>`; } }
+  fly += '</div>';
+  h += `<div class="card"><div class="card-head"><div><h2>Profils comparés</h2><p class="sub">Longueur de la barre = rang dans la ligue (barre pleine = meilleure équipe sur l’indicateur, sens « défensif » inversé : moins de xG concédés = barre plus longue). Valeurs par match au centre.</p></div></div>${fly}</div>`;
+  B.innerHTML = h;
+}
+document.addEventListener('change', e => {
+  if (e.target.id === 'planUs') { PLAN.us = e.target.value; try { localStorage.setItem('dash-plan-us', PLAN.us); } catch (x) {} renderPlan(); }
+  else if (e.target.id === 'planOpp') { PLAN.opp = e.target.value; renderPlan(); } });
+document.addEventListener('click', e => { if (e.target.id === 'planPrint') window.print(); });
 /* =====================================================================
    Scouting : transferts, absences et matchs joués (API-Football via la fonction or-scout),
    valeurs marchandes saisies à la main, et nos propres données (physique, explosivité)
