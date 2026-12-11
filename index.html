@@ -2323,18 +2323,28 @@ function lev(a, b) { if (a === b) return 0; const m = a.length, n = b.length; if
   for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
 // doublons probables : noms très proches, jamais sur la même feuille de match (joueurs : même club ou clubs successifs)
 function fixDupes(I) {
-  const out = [], close = (a, b) => { const x = fixNorm(a), y = fixNorm(b); if (!x || !y) return false; if (x === y) return true;
-    const tx = x.split(' '), ty = y.split(' '), lx = tx[tx.length - 1], ly = ty[ty.length - 1];
-    if (lx === ly && lx.length >= 4 && tx[0][0] === ty[0][0]) return true;           // « K. Mbappé » / « Kylian Mbappé »
-    return Math.max(x.length, y.length) >= 6 && lev(x, y) <= (x.length > 12 ? 2 : 1); };
+  // équipes : noms presque identiques
+  const closeT = (a, b) => { const x = fixNorm(a), y = fixNorm(b); if (!x || !y) return false; if (x === y) return true; return Math.max(x.length, y.length) >= 6 && lev(x, y) <= (x.length > 12 ? 2 : 1); };
+  // joueurs : même nom de famille (ou une lettre d'écart), même initiale du prénom, et prénoms compatibles s'ils sont écrits en entier
+  // (« K. Mbappé » = « Kylian Mbappé », mais « I. Diallo » ≠ « M. Diallo » et « Tiago Santos » ≠ « Tahirys Dos Santos »)
+  const closeP = (a, b) => { const x = fixNorm(String(a).replace(/\./g, ' ')), y = fixNorm(String(b).replace(/\./g, ' ')); if (!x || !y) return false; if (x === y) return true;
+    const tx = x.split(' '), ty = y.split(' '); if (tx.length < 2 || ty.length < 2) return false;
+    const lx = tx.slice(1).join(' '), ly = ty.slice(1).join(' '), fx = tx[0], fy = ty[0];
+    if (!(lx === ly || (Math.min(lx.length, ly.length) >= 6 && lev(lx, ly) <= 1))) return false;
+    if (fx[0] !== fy[0]) return false;
+    if (fx.length > 1 && fy.length > 1 && lev(fx, fy) > 1) return false;
+    return true; };
+  // deux clubs différents sur la même période = deux joueurs différents
+  const span = o => { const d = [...o.ms].map(id => S.matches[id] && S.matches[id].date).filter(Boolean); return [Math.min(...d), Math.max(...d)]; };
+  const overlap = (a, b) => { if (a.team === b.team) return false; const [a0, a1] = span(a), [b0, b1] = span(b); return Math.min(a1, b1) - Math.max(a0, b0) > 14 * 864e5; };
   const disjoint = (a, b) => { for (const id of a.ms) if (b.ms.has(id)) return false; return true; };
   const ign = (a, b) => FIX.ignore[[a, b].sort().join('|')];
   const T = Object.values(I.T);
-  for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j]; if (close(a.name, b.name) && disjoint(a, b) && !ign(a.id, b.id)) out.push({kind: 'team', a, b}); }
+  for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j]; if (closeT(a.name, b.name) && disjoint(a, b) && !ign(a.id, b.id)) out.push({kind: 'team', a, b}); }
   const P = Object.values(I.P), byLast = {};
   for (const p of P) { const t = fixNorm(p.name).split(' '), k = (t[t.length - 1] || '').slice(0, 4); (byLast[k] || (byLast[k] = [])).push(p); }
   for (const k in byLast) { const L = byLast[k]; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j];
-    if (close(a.name, b.name) && disjoint(a, b) && !ign(a.id, b.id)) out.push({kind: 'player', a, b}); } }
+    if (closeP(a.name, b.name) && disjoint(a, b) && !overlap(a, b) && !ign(a.id, b.id)) out.push({kind: 'player', a, b}); } }
   return out;
 }
 function renderFixes() {
