@@ -83,6 +83,10 @@ $$);
 ```
 Pour l'arrêter : `select cron.unschedule('or-scout-nuit');`
 
+### 6. Corrections des noms (facultatif)
+Pour partager entre les comptes les renommages d'équipes / de joueurs et les fusions de doublons (onglet **Données › Corrections des noms**) :
+**SQL Editor** → coller le contenu de [`corrections.sql`](corrections.sql) → **Run**. Sans cette étape, les corrections restent dans le navigateur.
+
 ## Gérer les utilisateurs
 Dans le dashboard, onglet **Comptes** (visible uniquement par les Masters) :
 - **Ajouter un membre** : e-mail + mot de passe provisoire (bouton « Générer ») + rôle **Lecture** ou **Master**.

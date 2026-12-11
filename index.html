@@ -582,6 +582,10 @@ input.j{width:64px}
       <p class="sub" id="qcSum"></p>
       <div class="tbl-wrap" id="qcList"></div>
     </div>
+    <div class="card c12" id="fixCard">
+      <div class="card-head"><div><h2>Corrections des noms</h2><p class="sub">Renommer une équipe ou un joueur (le nouveau nom s’affiche partout, rapports et PDF compris), fusionner deux fiches d’un même joueur ou d’une même équipe, et vérifier les doublons probables. Corrections partagées avec tous les comptes ; seuls les Masters peuvent les modifier.</p></div></div>
+      <div id="fixBody"></div>
+    </div>
     <div class="card c12" id="logoCard">
       <div class="card-head"><div><h2>Logos et couleurs des équipes</h2><p class="sub">Importez l'image de chaque club (PNG, JPG ou SVG). Les deux pastilles sont la couleur principale et la couleur secondaire du club (cliquez pour les modifier) : la secondaire est utilisée quand deux équipes d'un même graphique ont des couleurs trop proches. Logos et couleurs s'appliquent à tous les utilisateurs.</p></div></div>
       <div id="logoGrid" class="logo-grid"></div>
@@ -1402,7 +1406,7 @@ function setSync(state) {
 const canEdit = () => !CLOUD || S.role === 'master';
 // Version des données : toute modification d'un match invalide les calculs mis en cache
 let DATA_VER = 0;
-function bumpData() { DATA_VER++; if (typeof AGG_CACHE !== 'undefined') AGG_CACHE.clear(); }
+function bumpData() { if (typeof applyFixes === 'function') applyFixes(); DATA_VER++; if (typeof AGG_CACHE !== 'undefined') AGG_CACHE.clear(); }
 function persist(m) {
   bumpData();
   if (!canEdit()) return;
@@ -2270,6 +2274,111 @@ function bindComp() {
 }
 
 /* =====================================================================
+   Corrections des noms : renommages, fusions de fiches, doublons probables
+   ===================================================================== */
+const FIX = {v: 0, team: {}, player: {}, ignore: {}, loaded: false, err: null, q: '', kind: 'player'};
+async function fixesLoad() {
+  try {
+    let rows = [];
+    if (CLOUD && Cloud.sb) { const {data, error} = await Cloud.sb.from('name_fixes').select('*'); if (error) throw error; rows = data || []; }
+    else rows = JSON.parse(localStorage.getItem('dash-name-fixes') || '[]');
+    FIX.team = {}; FIX.player = {}; FIX.ignore = {};
+    for (const r of rows) (FIX[r.kind] || {})[r.id] = {name: r.name || null, into: r.into_id || null};
+    FIX.err = null;
+  } catch (e) { FIX.err = /relation|does not exist|schema cache/i.test(e.message || '') ? 'Les corrections ne sont pas encore installées sur Supabase (README : exécuter corrections.sql).' : (e.message || String(e)); }
+  FIX.loaded = true; FIX.v++;
+}
+// fiche finale d'un identifiant (suit les fusions en chaîne)
+function fixTarget(kind, id) { let x = id, n = 0; while (FIX[kind][x] && FIX[kind][x].into && n++ < 10) x = FIX[kind][x].into; return x; }
+// remplace, dans les matchs chargés, les identifiants fusionnés par celui de la fiche gardée (en mémoire : les fichiers importés ne changent pas)
+function applyFixes() {
+  const map = {}; for (const kind of ['team', 'player']) for (const id in FIX[kind]) if (FIX[kind][id].into) map[id] = fixTarget(kind, id);
+  const keys = Object.keys(map);
+  for (const m of Object.values(S.matches)) { if (m._fx === FIX.v) continue; m._fx = FIX.v; if (!keys.length) continue;
+    const walk = o => { if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) { const v = o[i]; if (typeof v === 'string') { if (map[v]) o[i] = map[v]; } else if (v && typeof v === 'object') walk(v); } return; }
+      for (const k of Object.keys(o)) { let v = o[k]; if (typeof v === 'string') { if (map[v]) o[k] = map[v]; } else if (v && typeof v === 'object') walk(v);
+        if (map[k]) { const nk = map[k]; if (o[nk] === undefined) o[nk] = o[k]; delete o[k]; } } };
+    walk(m); }
+}
+async function fixSave(kind, id, patch) {
+  const cur = FIX[kind][id] || {}, row = {kind, id, name: 'name' in patch ? patch.name : (cur.name || null), into_id: 'into' in patch ? patch.into : (cur.into || null)};
+  const del = !row.name && !row.into_id && kind !== 'ignore';
+  if (CLOUD && Cloud.sb) { const q = del ? Cloud.sb.from('name_fixes').delete().eq('kind', kind).eq('id', id) : Cloud.sb.from('name_fixes').upsert({...row, updated_at: new Date().toISOString()}); const {error} = await q; if (error) throw error; }
+  else { const L = JSON.parse(localStorage.getItem('dash-name-fixes') || '[]').filter(r => !(r.kind === kind && r.id === id)); if (!del) L.push(row); localStorage.setItem('dash-name-fixes', JSON.stringify(L)); }
+  const hadMerge = !!cur.into;
+  if (del) delete FIX[kind][id]; else FIX[kind][id] = {name: row.name, into: row.into_id};
+  FIX.v++;
+  return hadMerge && !row.into_id;   // une fusion annulée demande de recharger les données
+}
+// noms d'origine (avant renommage) et nombre de matchs de chaque fiche
+function fixIndex() {
+  const T = {}, P = {};
+  for (const m of Object.values(S.matches)) {
+    for (const t of [m.home, m.away]) { const o = T[t.id] || (T[t.id] = {id: t.id, name: t.name, n: 0, ms: new Set()}); o.n++; o.ms.add(m.id); if (t.full) o.name = t.name; }
+    for (const [id, pl] of Object.entries(m.players || {})) { const o = P[id] || (P[id] = {id, name: pl.name, team: pl.team, n: 0, ms: new Set(), last: 0}); o.n++; o.ms.add(m.id); if (m.date > o.last) { o.last = m.date; o.name = pl.name; o.team = pl.team; } } }
+  return {T, P};
+}
+const fixNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+function lev(a, b) { if (a === b) return 0; const m = a.length, n = b.length; if (!m || !n) return m + n; let p = Array.from({length: n + 1}, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
+// doublons probables : noms très proches, jamais sur la même feuille de match (joueurs : même club ou clubs successifs)
+function fixDupes(I) {
+  const out = [], close = (a, b) => { const x = fixNorm(a), y = fixNorm(b); if (!x || !y) return false; if (x === y) return true;
+    const tx = x.split(' '), ty = y.split(' '), lx = tx[tx.length - 1], ly = ty[ty.length - 1];
+    if (lx === ly && lx.length >= 4 && tx[0][0] === ty[0][0]) return true;           // « K. Mbappé » / « Kylian Mbappé »
+    return Math.max(x.length, y.length) >= 6 && lev(x, y) <= (x.length > 12 ? 2 : 1); };
+  const disjoint = (a, b) => { for (const id of a.ms) if (b.ms.has(id)) return false; return true; };
+  const ign = (a, b) => FIX.ignore[[a, b].sort().join('|')];
+  const T = Object.values(I.T);
+  for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j]; if (close(a.name, b.name) && disjoint(a, b) && !ign(a.id, b.id)) out.push({kind: 'team', a, b}); }
+  const P = Object.values(I.P), byLast = {};
+  for (const p of P) { const t = fixNorm(p.name).split(' '), k = (t[t.length - 1] || '').slice(0, 4); (byLast[k] || (byLast[k] = [])).push(p); }
+  for (const k in byLast) { const L = byLast[k]; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j];
+    if (close(a.name, b.name) && disjoint(a, b) && !ign(a.id, b.id)) out.push({kind: 'player', a, b}); } }
+  return out;
+}
+function renderFixes() {
+  const B = $('#fixBody'); if (!B) return;
+  if (FIX.err) { B.innerHTML = `<div class="sc-msg err">${esc(FIX.err)}</div>`; return; }
+  const M = !CLOUD || S.role === 'master', I = fixIndex(), TN = teamNames();
+  const kind = FIX.kind, q = fixNorm(FIX.q);
+  const list = kind === 'team' ? Object.values(I.T) : Object.values(I.P);
+  const rows = q.length >= 2 ? list.filter(o => fixNorm(o.name + ' ' + ((FIX[kind][o.id] || {}).name || '') + (kind === 'player' ? ' ' + (TN[o.team] || '') : '')).includes(q)).slice(0, 30) : [];
+  const line = o => { const f = FIX[kind][o.id] || {}; return `<tr><td class="txt"><b>${esc(f.name || o.name)}</b>${f.name ? ` <small class="muted">(d’origine : ${esc(o.name)})</small>` : ''}${kind === 'player' ? `<br><small class="muted">${esc(TN[o.team] || '')}</small>` : ''}</td><td>${o.n}</td>
+    <td class="txt">${M ? `<input type="text" class="fix-in" data-k="${kind}" data-id="${esc(o.id)}" value="${esc(f.name || '')}" placeholder="Nouveau nom" style="width:220px"> <button class="btn" data-fixsave="${esc(o.id)}" data-k="${kind}">Renommer</button>${f.name ? ` <button class="btn" data-fixreset="${esc(o.id)}" data-k="${kind}">Rétablir</button>` : ''}` : ''}</td></tr>`; };
+  const dupes = fixDupes(I).slice(0, 40), dn = o => (FIX[o.kind] || {});
+  const dupLine = d => { const keep = d.a.n >= d.b.n ? d.a : d.b, drop = keep === d.a ? d.b : d.a, lab = o => `<b>${esc(o.name)}</b> <small class="muted">${o.n} match(s)${d.kind === 'player' ? ' · ' + esc(TN[o.team] || '') : ''}</small>`;
+    return `<tr><td class="txt">${d.kind === 'team' ? 'Équipe' : 'Joueur'}</td><td class="txt">${lab(d.a)}</td><td class="txt">${lab(d.b)}</td><td class="txt">${M ? `<button class="btn primary" data-fixmerge="${esc(drop.id)}" data-into="${esc(keep.id)}" data-dn="${esc(drop.name)}" data-k="${d.kind}">Fusionner dans « ${esc(keep.name)} »</button> <button class="btn" data-fixign="${esc(d.a.id)}|${esc(d.b.id)}">Pas un doublon</button>` : ''}</td></tr>`; };
+  const act = [];
+  for (const k of ['team', 'player']) for (const id in FIX[k]) { const f = FIX[k][id], o = (k === 'team' ? I.T : I.P)[id], tgt = f.into ? ((k === 'team' ? I.T : I.P)[fixTarget(k, id)] || {}) : null;
+    act.push(`<tr><td class="txt">${k === 'team' ? 'Équipe' : 'Joueur'}</td><td class="txt">${f.into ? `Fusion : <b>${esc(f.name || (o && o.name) || id)}</b> → <b>${esc(tgt.name || f.into)}</b>` : `Renommage : ${esc((o && o.name) || id)} → <b>${esc(f.name)}</b>`}</td><td class="txt">${M ? `<button class="btn" data-fixundo="${esc(id)}" data-k="${k}" data-what="${f.into ? 'into' : 'name'}">Annuler</button>` : ''}</td></tr>`); }
+  B.innerHTML = `<div class="plan-keys">
+    <div><h3 style="font-size:14px;margin:0 0 8px">Renommer</h3>
+      <div class="sc-form" style="margin-top:0"><div class="chips" id="fixKind"><button class="chip" data-v="player" aria-pressed="${kind === 'player'}">Joueurs</button><button class="chip" data-v="team" aria-pressed="${kind === 'team'}">Équipes</button></div>
+      <input type="search" id="fixQ" value="${esc(FIX.q)}" placeholder="${kind === 'team' ? 'Nom de l’équipe…' : 'Nom du joueur ou du club…'}" style="width:260px"></div>
+      ${rows.length ? `<table class="gkz ptz" style="margin-top:8px"><tr><th class="txt">Nom</th><th>Matchs</th><th class="txt"></th></tr>${rows.map(line).join('')}</table>` : `<p class="note">${q.length >= 2 ? 'Aucun résultat.' : 'Tapez au moins 2 lettres.'}</p>`}</div>
+    <div><h3 style="font-size:14px;margin:0 0 8px">Doublons probables <small class="muted" style="font-weight:400">(noms très proches, jamais dans le même match)</small></h3>
+      ${dupes.length ? `<table class="gkz ptz"><tr><th class="txt"></th><th class="txt">Fiche 1</th><th class="txt">Fiche 2</th><th class="txt"></th></tr>${dupes.map(dupLine).join('')}</table><p class="note">La fusion garde la fiche qui a le plus de matchs ; toutes les statistiques sont réunies sous elle.</p>` : '<p class="note">Aucun doublon probable détecté.</p>'}</div></div>
+    ${act.length ? `<h3 style="font-size:14px;margin:16px 0 8px">Corrections actives (${act.length})</h3><table class="gkz ptz">${act.join('')}</table>` : ''}
+    <p class="note" id="fixMsg"></p>`;
+}
+async function fixAct(fn, reloadMsg) {
+  try { const needReload = await fn(); applyFixes(); bumpData(); refreshAll(); renderFixes();
+    if (needReload) { const m = $('#fixMsg'); if (m) m.innerHTML = '<b>Fusion annulée : rechargez la page (Cmd+Shift+R) pour séparer à nouveau les deux fiches.</b>'; } }
+  catch (e) { const m = $('#fixMsg'); if (m) m.textContent = 'Erreur : ' + (e.message || e); }
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-fixsave],[data-fixreset],[data-fixmerge],[data-fixign],[data-fixundo],#fixKind .chip'); if (!t) return;
+  if (t.matches('#fixKind .chip')) { FIX.kind = t.dataset.v; renderFixes(); return; }
+  const k = t.dataset.k;
+  if (t.dataset.fixsave) { const v = (document.querySelector(`.fix-in[data-id="${CSS.escape(t.dataset.fixsave)}"]`) || {}).value; if (!v || !v.trim()) return; fixAct(() => fixSave(k, t.dataset.fixsave, {name: v.trim()})); }
+  else if (t.dataset.fixreset) fixAct(() => fixSave(k, t.dataset.fixreset, {name: null}));
+  else if (t.dataset.fixmerge) { if (!confirm('Fusionner ces deux fiches ? Toutes les statistiques seront réunies sous la fiche gardée.')) return; fixAct(() => fixSave(k, t.dataset.fixmerge, {into: t.dataset.into, name: t.dataset.dn || null})); }
+  else if (t.dataset.fixign) fixAct(() => fixSave('ignore', t.dataset.fixign.split('|').sort().join('|'), {name: 'ignore'}));
+  else if (t.dataset.fixundo) fixAct(() => fixSave(k, t.dataset.fixundo, t.dataset.what === 'into' ? {into: null, name: null} : {name: null}));
+});
+document.addEventListener('input', e => { if (e.target.id === 'fixQ') { FIX.q = e.target.value; const pos = e.target.selectionStart; renderFixes(); const i = $('#fixQ'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } } });
+/* =====================================================================
    Référentiels équipes / joueurs
    ===================================================================== */
 let TN_MEMO = null;
@@ -2283,11 +2392,12 @@ function teamNamesRaw() {
   for (const m of Object.values(S.matches).sort((a, b) => a.date - b.date)) for (const s of [m.home, m.away]) {
     if (!t[s.id] || s.full || !t[s.id].full) t[s.id] = {name: s.name, full: s.full};
   }
-  const out = {}; for (const k in t) out[k] = t[k].name; return out;
+  const out = {}; for (const k in t) out[k] = (FIX.team[k] && FIX.team[k].name) || t[k].name; return out;
 }
 function playerInfo() { // dernier club connu
   const p = {};
   for (const m of Object.values(S.matches).sort((a, b) => a.date - b.date)) for (const [id, pl] of Object.entries(m.players)) p[id] = pl;
+  for (const id in FIX.player) if (p[id] && FIX.player[id].name) p[id] = {...p[id], name: FIX.player[id].name};
   return p;
 }
 
@@ -6406,6 +6516,7 @@ function renderPhyRank(ms, TN, PI, lg) {
    Onglet données
    ===================================================================== */
 function renderData() {
+  renderFixes();
   renderLogos();
   const TN = teamNames();
   const list = CM().sort((a, b) => a.date - b.date);
@@ -7586,6 +7697,7 @@ async function onLogin(user) {
   await DB.open('or-analysis-' + user.id);
   S.matches = {};
   for (const m of await DB.all()) S.matches[m.id] = m;
+  await fixesLoad();
   bumpData();
   $('#auth').hidden = true;
   startApp();
@@ -8297,6 +8409,7 @@ function bindAuth() {
   if (!CLOUD) {                      // mode local (aucune configuration Supabase)
     await DB.open('dashboard-matchs');
     for (const m of await DB.all()) S.matches[m.id] = m;
+    await fixesLoad(); applyFixes();
     await loadLogos();
     startApp();
     return;
