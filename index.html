@@ -1404,6 +1404,8 @@ function setSync(state) {
 }
 // Sauvegarde locale + en ligne
 const canEdit = () => !CLOUD || S.role === 'master';
+// corrections des noms (renommages, fusions) : déclarées ici car utilisées dès le premier chargement des matchs
+const FIX = {v: 0, team: {}, player: {}, ignore: {}, loaded: false, err: null, q: '', kind: 'player'};
 // Version des données : toute modification d'un match invalide les calculs mis en cache
 let DATA_VER = 0;
 function bumpData() { if (typeof applyFixes === 'function') applyFixes(); DATA_VER++; if (typeof AGG_CACHE !== 'undefined') AGG_CACHE.clear(); }
@@ -2276,7 +2278,6 @@ function bindComp() {
 /* =====================================================================
    Corrections des noms : renommages, fusions de fiches, doublons probables
    ===================================================================== */
-const FIX = {v: 0, team: {}, player: {}, ignore: {}, loaded: false, err: null, q: '', kind: 'player'};
 async function fixesLoad() {
   try {
     let rows = [];
@@ -6526,7 +6527,7 @@ function renderPhyRank(ms, TN, PI, lg) {
    Onglet données
    ===================================================================== */
 function renderData() {
-  renderFixes();
+  try { renderFixes(); } catch (e) { console.error(e); const B = $('#fixBody'); if (B) B.innerHTML = `<div class="sc-msg err">Erreur dans les corrections : ${esc(e.message || String(e))}</div>`; }
   renderLogos();
   const TN = teamNames();
   const list = CM().sort((a, b) => a.date - b.date);
