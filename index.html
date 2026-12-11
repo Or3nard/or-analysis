@@ -478,6 +478,7 @@ input.j{width:64px}
 .logo-tile .btn{padding:3px 8px;font-size:12px}
 @media (max-width:1450px){.userbox .email{display:none}}
 .userbox{flex-wrap:nowrap}
+.fix-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}.fix-wrap>div{min-width:0;overflow-x:auto}.fix-wrap table,#fixBody>table{width:100%}.fix-act{text-align:right}.fix-act .btn{margin:2px 0 2px 6px}
 </style>
 </head>
 <body>
@@ -2360,11 +2361,11 @@ function renderFixes() {
     <td class="txt">${M ? `<input type="text" class="fix-in" data-k="${kind}" data-id="${esc(o.id)}" value="${esc(f.name || '')}" placeholder="Nouveau nom" style="width:220px"> <button class="btn" data-fixsave="${esc(o.id)}" data-k="${kind}">Renommer</button>${f.name ? ` <button class="btn" data-fixreset="${esc(o.id)}" data-k="${kind}">Rétablir</button>` : ''}` : ''}</td></tr>`; };
   const dupes = fixDupes(I).slice(0, 40), dn = o => (FIX[o.kind] || {});
   const dupLine = d => { const keep = d.a.n >= d.b.n ? d.a : d.b, drop = keep === d.a ? d.b : d.a, lab = o => `<b>${esc(o.name)}</b> <small class="muted">${o.n} match(s)${d.kind === 'player' ? ' · ' + esc(TN[o.team] || '') : ''}</small>`;
-    return `<tr><td class="txt">${d.kind === 'team' ? 'Équipe' : 'Joueur'}</td><td class="txt">${lab(d.a)}</td><td class="txt">${lab(d.b)}</td><td class="txt">${M ? `<button class="btn primary" data-fixmerge="${esc(drop.id)}" data-into="${esc(keep.id)}" data-dn="${esc(drop.name)}" data-k="${d.kind}">Fusionner dans « ${esc(keep.name)} »</button> <button class="btn" data-fixign="${esc(d.a.id)}|${esc(d.b.id)}">Pas un doublon</button>` : ''}</td></tr>`; };
+    return `<tr><td class="txt">${d.kind === 'team' ? 'Équipe' : 'Joueur'}</td><td class="txt">${lab(d.a)}</td><td class="txt">${lab(d.b)}</td><td class="txt fix-act">${M ? `<button class="btn primary" data-fixmerge="${esc(drop.id)}" data-into="${esc(keep.id)}" data-dn="${esc(drop.name)}" data-k="${d.kind}">Fusionner dans « ${esc(keep.name)} »</button> <button class="btn" data-fixign="${esc(d.a.id)}|${esc(d.b.id)}">Pas un doublon</button>` : ''}</td></tr>`; };
   const act = [];
   for (const k of ['team', 'player']) for (const id in FIX[k]) { const f = FIX[k][id], o = (k === 'team' ? I.T : I.P)[id], tgt = f.into ? ((k === 'team' ? I.T : I.P)[fixTarget(k, id)] || {}) : null;
     act.push(`<tr><td class="txt">${k === 'team' ? 'Équipe' : 'Joueur'}</td><td class="txt">${f.into ? `Fusion : <b>${esc(f.name || (o && o.name) || id)}</b> → <b>${esc(tgt.name || f.into)}</b>` : `Renommage : ${esc((o && o.name) || id)} → <b>${esc(f.name)}</b>`}</td><td class="txt">${M ? `<button class="btn" data-fixundo="${esc(id)}" data-k="${k}" data-what="${f.into ? 'into' : 'name'}">Annuler</button>` : ''}</td></tr>`); }
-  B.innerHTML = `<div class="plan-keys">
+  B.innerHTML = `<div class="fix-wrap">
     <div><h3 style="font-size:14px;margin:0 0 8px">Renommer</h3>
       <div class="sc-form" style="margin-top:0"><div class="chips" id="fixKind"><button class="chip" data-v="player" aria-pressed="${kind === 'player'}">Joueurs</button><button class="chip" data-v="team" aria-pressed="${kind === 'team'}">Équipes</button></div>
       <input type="search" id="fixQ" value="${esc(FIX.q)}" placeholder="${kind === 'team' ? 'Nom de l’équipe…' : 'Nom du joueur ou du club…'}" style="width:260px"></div>
