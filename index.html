@@ -1603,7 +1603,7 @@ async function importFiles(list) {
 }
 
 /* ---------- Tracking : positions et trajectoire du ballon autour des corners ---------- */
-const TRK_VER = 3, SPD_VER = 4, BU_VER = 2, CEL_VER = 2, CEL_LANE = 7, LN_VER = 2, LN_WIN = 50, LN_SPREAD = 45, LN_HYST = 3;
+const TRK_VER = 3, SPD_VER = 5, SPD_OK = 4, BU_VER = 2, CEL_VER = 2, CEL_LANE = 7, LN_VER = 2, LN_WIN = 50, LN_SPREAD = 45, LN_HYST = 3;
 const cornerKey = c => c.per + '|' + Math.round(c.gc * 10);
 async function procTracking(m, file) {
   const C = [...((m.ev && m.ev.corners) || []).map(c => ({...c, _k: 'c', _o: c})), ...((m.ev && m.ev.fks) || []).map(c => ({...c, _k: 'f', _o: c}))];
@@ -1631,7 +1631,7 @@ async function procTracking(m, file) {
     const live = o.live !== false, bx = o.ball && o.ball.xyz;
     for (const [side, sd, opp] of [[o.homePlayers, 'home', o.awayPlayers], [o.awayPlayers, 'away', o.homePlayers]]) for (const p of side || []) {
       const pid = p.playerId; if (!pid || p.speed == null || !p.xyz) continue;
-      const s = SP[pid] || (SP[pid] = {vm: 0, r: [], as: []});
+      const s = SP[pid] || (SP[pid] = {vm: 0, r: [], as: [], a2: [], at: []});
       let h = HB[pid]; if (!h) h = HB[pid] = {lp: null, run: null, vb: []};
       if (!live || (h.lp && (h.lp.per !== per || gc - h.lp.gc > .5))) { endRun(s, h); h.lp = null; h.vb = []; if (!live) continue; }
       const v = p.speed, x = p.xyz[0], y = p.xyz[1], step = h.lp ? Math.hypot(x - h.lp.x, y - h.lp.y) : 0, vp = h.lp ? h.lp.v : v; h.lp = {per, gc, x, y, v};
@@ -1639,7 +1639,10 @@ async function procTracking(m, file) {
       // profil accélération-vitesse : accélération sur 0,4 s (5 images), rangée à la vitesse moyenne de la fenêtre
       h.vb.push([gc, v]); if (h.vb.length > 6) h.vb.shift();
       if (h.vb.length === 6) { const [g0, v0] = h.vb[0], dt = gc - g0; if (dt > .3 && dt < .5) { const a = (v - v0) / dt, vm = (v + v0) / 2, k = Math.floor((vm - 3) / .2);
-          if (a > 0 && a < 9 && k >= 0 && k < 45 && !(s.as[k] >= a)) s.as[k] = Math.round(a * 100) / 100; } }
+          // 2 meilleures accélérations par tranche (méthode de Morin), prises sur deux efforts distincts (plus d'1 s d'écart)
+          if (a > 0 && a < 11 && k >= 0 && k < 45) { const ar = Math.round(a * 100) / 100;
+            if (!(s.as[k] >= a)) { if (s.as[k] != null && gc - s.at[k] > 1) s.a2[k] = s.as[k]; s.as[k] = ar; s.at[k] = gc; }
+            else if (!(s.a2[k] >= a) && gc - s.at[k] > 1) s.a2[k] = ar; } } }
       if (v < SL) { endRun(s, h); h.run = {per, g0: gc, v0: v, d: 0, vm: v, sd: DS.map(() => null), d28: null, t28: null, d30: null, t30: null, x0: x, y0: y, x1: x, y1: y, sl28: null, od: null, nf: 0, nb: 0}; continue; }
       const R = h.run; if (!R) continue;
       const d0 = R.d; R.d += step; R.x1 = x; R.y1 = y; if (v > R.vm) R.vm = v;
@@ -1771,7 +1774,7 @@ async function procTracking(m, file) {
     m.trk[c._k][cornerKey(c)] = {s: [r1(b0.x), r1(b0.y)], k: keep(at(F[i0])), r: keep(at(F[i1])), b: path, z: r1(zmax), dt: r1(F[i1].gc - F[i0].gc), nr: near ? [near.a, near.p] : null};
     n++;
   }
-  for (const k in SP) { if (HB[k]) endRun(SP[k], HB[k]); SP[k].vm = Math.round(SP[k].vm * 36) / 10; const a = SP[k].as; for (let i = 0; i < a.length; i++) if (a[i] === undefined) a[i] = null; }
+  for (const k in SP) { if (HB[k]) endRun(SP[k], HB[k]); SP[k].vm = Math.round(SP[k].vm * 36) / 10; for (const key of ['as', 'a2']) { const a = SP[k][key]; for (let i = 0; i < a.length; i++) if (a[i] === undefined) a[i] = null; } delete SP[k].at; }
   m.spd = {v: SPD_VER, P: SP};
   return n;
 }
@@ -4873,7 +4876,7 @@ function qualityChecks(list) {
           let nb = 0; for (const r of m.phys.sum) { const sq = Q[r.p] || 0; if (r.v[0] > 300 && Math.abs(sq - r.v[1]) > Math.max(80, r.v[1] * .04)) { nb++; if (nb <= 3) add('warn', m, 'Physique · quarts d’heure', `${nmOf(r.p)} : somme des 6 quarts d’heure ${fmt(sq, 0)} m pour ${fmt(r.v[1], 0)} m au total`); } }
           if (nb > 3) add('warn', m, 'Physique · quarts d’heure', `${nb} joueurs au total dont les quarts d’heure ne recollent pas`); }
         // explosivité (tracking) : chaque course retenue doit être cohérente, et la vitesse max du tracking proche de celle du fichier physique
-        if (m.spd && m.spd.v === SPD_VER) { let nb = 0, nDv = 0;
+        if (m.spd && m.spd.v >= SPD_OK) { let nb = 0, nDv = 0;
           for (const [pid, sp] of Object.entries(m.spd.P || {})) { for (const e of sp.r || []) { const [v0, d28, t28, d30, t30, vm] = e, sd = e.slice(6, 12).filter(x => x != null); let why = '';
               if (v0 > 5.5) why = `départ à ${fmt(v0, 1)} km/h (au lieu de moins de 5)`;
               else if (d28 != null && vm < 27.5) why = `distance pour 28 km/h calculée alors que la vitesse max est ${fmt(vm, 1)}`;
@@ -5078,10 +5081,12 @@ const SPD_STRAIGHT = .9, SPD_DUEL = 1, SPD_BALL = .3;
 // A0 = accélération maximale théorique (vitesse nulle), S0 = vitesse maximale théorique (accélération nulle).
 const AS_MIN_PTS = 8, AS_MIN_M = 2, AS_MIN_R2 = .6, AS_MIN_TOP = 25 / 3.6;
 function asOf(list, pid) {
-  const B = []; let nm = 0;
-  for (const m of list) { const s = m.spd && m.spd.v === SPD_VER && m.spd.P && m.spd.P[pid]; if (!s || !s.as) continue; nm++;
-    s.as.forEach((a, k) => { if (a != null && !(B[k] >= a)) B[k] = a; }); }
-  let P = []; B.forEach((a, k) => { if (a != null) P.push([3.1 + k * .2, a]); });
+  // pour chaque tranche : les 2 meilleures accélérations sur l'ensemble des matchs (1 seule pour les matchs importés avant la version 5)
+  const B = []; let nm = 0, v4 = 0;
+  for (const m of list) { const s = m.spd && m.spd.v >= SPD_OK && m.spd.P && m.spd.P[pid]; if (!s || !s.as) continue; nm++; if (!s.a2) v4++;
+    const add = (a, k) => { if (a == null) return; const c = B[k] || (B[k] = []); c.push(a); c.sort((x, y) => y - x); if (c.length > 2) c.length = 2; };
+    s.as.forEach(add); (s.a2 || []).forEach(add); }
+  let P = []; B.forEach((c, k) => { if (c) for (const a of c) P.push([3.1 + k * .2, a]); });
   const fit = P => { const n = P.length; if (n < 3) return null; const mx = P.reduce((t, p) => t + p[0], 0) / n, my = P.reduce((t, p) => t + p[1], 0) / n;
     let sxx = 0, sxy = 0, syy = 0; for (const [x, y] of P) { sxx += (x - mx) ** 2; sxy += (x - mx) * (y - my); syy += (y - my) ** 2; }
     if (!sxx) return null; const b = sxy / sxx, a = my - b * mx; return {a, b, r2: syy ? sxy * sxy / (sxx * syy) : 0}; };
@@ -5091,14 +5096,34 @@ function asOf(list, pid) {
   // la droite doit couvrir assez de vitesses (au moins jusqu'à 25 km/h, sur 3 m/s d'écart) : sinon A0 est extrapolé à partir de
   // quelques accélérations à basse vitesse (gardiens : plongeons et sorties) et n'est pas comparable
   const xs = P.map(p => p[0]), span = xs.length ? Math.max(...xs) - Math.min(...xs) : 0, top = xs.length ? Math.max(...xs) : 0;
-  const ok = !!F && F.b < 0 && P.length >= AS_MIN_PTS && nm >= AS_MIN_M && F.r2 >= AS_MIN_R2 && top >= AS_MIN_TOP && span >= 3;
-  return {nm, P, out, ok, A0: F && F.b < 0 ? F.a : null, S0: F && F.b < 0 ? -F.a / F.b * 3.6 : null, slope: F ? F.b : null, r2: F ? F.r2 : null};
+  const A0 = F && F.b < 0 ? F.a : null, S0ms = F && F.b < 0 ? -F.a / F.b : null;
+  // valeurs plausibles selon Morin : profil à écarter s'il sort de ces bornes (ex. a0 = 3 m/s² avec s0 = 20 m/s)
+  const plaus = A0 != null && A0 >= 4 && A0 <= 12 && S0ms >= 7 && S0ms <= 11.5;
+  const ok = !!F && F.b < 0 && P.length >= AS_MIN_PTS && nm >= AS_MIN_M && F.r2 >= AS_MIN_R2 && top >= AS_MIN_TOP && span >= 3 && plaus;
+  return {nm, v4, P, out, ok, plaus, A0, S0: S0ms != null ? S0ms * 3.6 : null, slope: F ? F.b : null, r2: F ? F.r2 : null,
+    tau: A0 ? S0ms / A0 : null, pmax: A0 ? A0 * S0ms / 4 : null, ratio: A0 ? A0 / S0ms : null};
+}
+const AS_MEMO = new Map();
+function asMemo(list, pid) { const k = DATA_VER + '|' + list.length + '|' + (list[0] && list[0].id) + '|' + (list[list.length - 1] && list[list.length - 1].id) + '|' + pid; let r = AS_MEMO.get(k); if (!r) { r = asOf(list, pid); AS_MEMO.set(k, r); if (AS_MEMO.size > 4000) AS_MEMO.clear(); } return r; }
+// profils de tous les joueurs d'un poste (référence pour l'orientation « force / vitesse »)
+function asPeers(list, role) { const SR = seasonRoles(), ids = new Set(); for (const m of list) if (m.spd && m.spd.P) for (const id in m.spd.P) if (SR[id] === role) ids.add(id); return [...ids].map(id => asMemo(list, id)).filter(x => x.ok); }
+// orientation du profil par rapport au poste : rapport A0 / S0 comparé à la moyenne des joueurs du même poste (en %)
+function asOrient(x, peers) {
+  const R = peers.filter(p => p && p.ok).map(p => p.ratio); if (!x || !x.ok || R.length < 3) return null;
+  const mu = R.reduce((a, b) => a + b, 0) / R.length, d = (x.ratio / mu - 1) * 100;
+  return {d, lab: d > 10 ? 'Force' : d < -10 ? 'Vitesse' : 'Équilibré', col: d > 10 ? '#c62828' : d < -10 ? '#1565c0' : '#2e7d32'};
+}
+// profils successifs sur des fenêtres glissantes de N matchs (évolution au fil de la saison)
+function asRolling(list, pid, N = 6) {
+  const L = list.filter(m => m.spd && m.spd.v >= SPD_OK && m.spd.P && m.spd.P[pid] && m.spd.P[pid].as).sort((a, b) => a.date - b.date), out = [];
+  for (let i = N - 1; i < L.length; i++) { const w = L.slice(i - N + 1, i + 1), x = asOf(w, pid); out.push({j: L[i].j, date: L[i].date, ok: x.ok, A0: x.A0, S0: x.S0, pmax: x.pmax}); }
+  return out;
 }
 function spdOf(list, pid, thr = spdThr()) {
   let best = null; const E = []; let nm = 0, old = 0, bad = 0;
   for (const m of list) { const s = m.spd && m.spd.P && m.spd.P[pid]; if (!s) continue; nm++;
     if (!best || s.vm > best.vm) best = {vm: s.vm, off: s.off, per: s.per, gc: s.gc, m};
-    if (s.r && m.spd.v === SPD_VER) for (const e of s.r) { const d = thr === 30 ? e[3] : e[1], t = thr === 30 ? e[4] : e[2], x = {m, v0: e[0], d, t, vm: e[5], sd: e.slice(6, 12), per: e[12], gc: e[13], d28: e[1], d30: e[3], sl: e[14], od: e[15], bf: e[16]};
+    if (s.r && m.spd.v >= SPD_OK) for (const e of s.r) { const d = thr === 30 ? e[3] : e[1], t = thr === 30 ? e[4] : e[2], x = {m, v0: e[0], d, t, vm: e[5], sd: e.slice(6, 12), per: e[12], gc: e[13], d28: e[1], d30: e[3], sl: e[14], od: e[15], bf: e[16]};
       x.why = x.sl != null && x.sl < SPD_STRAIGHT ? 'turn' : x.od != null && x.od < SPD_DUEL ? 'duel' : x.bf >= SPD_BALL ? 'ball' : null; if (spdBad(x)) bad++; else E.push(x); }
     else { old++; if (thr === 30) for (const e of s.e || []) E.push({m, v0: e[0], d: e[1], t: e[2], sd: [], per: e[3], gc: e[4]}); } }
   const med = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
@@ -5125,6 +5150,7 @@ function renderPhyPlayer(ms, lg, TN, PI) {
       {t: 'Volume', m: [['Distance totale' + sfx, o => p9('dist')(o) / 1000, tot ? 1 : 2, {...R, unit: ' km'}], ['Mètres par minute', o => val(PHY, 'mpm', o), 1, Q], ['Course > 20 km/h' + sfx, p9('hi'), 0, {...R, unit: ' m'}], ['Course > 25 km/h' + sfx, p9('spr'), 0, {...R, unit: ' m'}]]},
       {t: 'Vitesse', m: [['Sprints' + sfx, p9('nspr'), tot ? 0 : 1, R], ['Vitesse maximale', o => o.vmax, 1, {...Q, unit: ' km/h'}]]},
       {t: 'Explosivité', m: [['Le plus explosif : accélération max théorique (A0)', (o, r) => { if (seasonRoles()[r.id] === 'GK') return null; const x = asOf(ms, r.id); return x.ok ? x.A0 : null; }, 2, {...Q, unit: ' m/s²', sub: r => { const x = asOf(ms, r.id); return `${teamCodes()[r.tid] || ''} · ${x.nm} match(s) · vitesse max théorique ${fmt(x.S0, 1)} km/h`; }}],
+        ['Le plus puissant : Pmax (A0 × S0 / 4)', (o, r) => { if (seasonRoles()[r.id] === 'GK') return null; const x = asOf(ms, r.id); return x.ok ? x.pmax : null; }, 1, {...Q, unit: ' W/kg'}],
         [`Démarrage le plus court : mètres pour atteindre ${spdThr()} km/h`, (o, r) => { const x = spdOf(ms, r.id); return x.ok ? x.d30 : null; }, 1, {...Q, dir: -1, unit: ' m', sub: r => `${teamCodes()[r.tid] || ''} · ${spdOf(ms, r.id).L.length} course(s) propre(s)`}]]}
     ], rows, PI, false);
   }
@@ -5142,6 +5168,8 @@ function renderPhyPlayer(ms, lg, TN, PI) {
     {k: 'vmax', l: 'V. max', d: 1, v: r => r.o.vmax},
     {k: 'a0', l: 'A0 (m/s²)', h: 'Accélération maximale théorique (profil accélération-vitesse sur tous les matchs avec tracking) : plus c’est haut, plus le joueur est explosif', d: 2, v: r => { const x = asOf(ms, r.id); return x.ok ? x.A0 : null; }},
     {k: 's0', l: 'S0 (km/h)', h: 'Vitesse maximale théorique (même profil)', d: 1, v: r => { const x = asOf(ms, r.id); return x.ok ? x.S0 : null; }},
+    {k: 'pmax', l: 'Pmax (W/kg)', h: 'Puissance maximale = A0 × S0 / 4 (S0 en m/s)', d: 1, v: r => { const x = asOf(ms, r.id); return x.ok ? x.pmax : null; }},
+    {k: 'orient', l: 'Profil', txt: 1, h: 'Rapport A0 / S0 comparé aux joueurs du même poste : « Force » = démarre plus fort qu’il ne va vite (plus de 10 % au-dessus), « Vitesse » = l’inverse', v: r => { const x = asOf(ms, r.id), o = asOrient(x, asPeers(ms, seasonRoles()[r.id])); return o ? o.lab : ''; }},
     {k: 'd30', l: `→ ${TH} km/h (m)`, h: `Distance médiane pour atteindre ${TH} km/h, courses propres parties sous ${SLOW0} km/h (ligne droite, sans duel, sans ballon)`, d: 1, v: r => { const x = spdOf(ms, r.id); return x.ok ? x.d30 : null; }},
     {k: 'nacc', l: 'Courses', h: `Courses propres parties sous ${SLOW0} km/h et allant jusqu’à ${TH} km/h ; distance et vitesse à 10 m affichées à partir de ${SPD_MIN} courses`, d: 0, v: r => spdOf(ms, r.id).L.length},
     {k: 'v10', l: 'V. à 10 m', h: `Vitesse médiane atteinte 10 m après le départ (courses qui vont jusqu’à ${TH} km/h)`, d: 1, v: r => { const x = spdOf(ms, r.id); return x.ok ? x.prof[1].med : null; }}],
@@ -5164,11 +5192,13 @@ function renderPhyPlayer(ms, lg, TN, PI) {
   const peerD = Object.keys(PR).filter(id => rl && SR[id] === rl).map(id => { const x = spdOf(lg, id); return x.ok ? x.d30 : null; });
   const d30Rank = VS.ok ? rankOf(peerD, VS.d30, -1) : null;
   const AS = asOf(ms, pid), peerA = Object.keys(PR).filter(id => rl && SR[id] === rl).map(id => { const x = asOf(lg, id); return x.ok ? x : null; }).filter(Boolean);
-  const a0Rank = AS.ok ? rankOf(peerA.map(x => x.A0), AS.A0, 1) : null, s0Rank = AS.ok ? rankOf(peerA.map(x => x.S0), AS.S0, 1) : null;
+  const a0Rank = AS.ok ? rankOf(peerA.map(x => x.A0), AS.A0, 1) : null, s0Rank = AS.ok ? rankOf(peerA.map(x => x.S0), AS.S0, 1) : null, pmRank = AS.ok ? rankOf(peerA.map(x => x.pmax), AS.pmax, 1) : null;
+  const ORI = asOrient(AS, peerA);
   $('#ppTiles').innerHTML = phyGroups([
     ['Volume', phyTile('Distance', pd / 1000, 'km', 2, 'par 90 min', pr('dist') && {...pr('dist'), avg: pr('dist').avg / 1000}, col) + phyTile('Distance par minute', rate('mpm', F), 'm/min', 1, 'minutes jouées', pr('mpm', rate), col)],
     ['Haute intensité', phyTile('Plus de 20 km/h', ph, 'm', 0, 'par 90 min', pr('hi'), col) + phyTile('Sprint > 25 km/h', p90('spr', F), 'm', 0, 'par 90 min', pr('spr'), col) + phyTile('Sprints', p90('nspr', F), '', 1, 'par 90 min', pr('nspr'), col) + phyTile('Vitesse max', F.vmax, 'km/h', 1, VS.best ? `${VS.best.off === 1 ? 'sur une course offensive' : VS.best.off === 0 ? 'sur une course défensive' : 'sur la période'} · ${oppLabel(VS.best.m, PI[pid].team, TN)}, ${minOfGc(VS.best.per, VS.best.gc)}'` : 'sur la période', pr('vmax', rate), col)],
     ['Explosivité', VS.nm ? phyTile('Accélération max (A0)', AS.ok ? AS.A0 : null, 'm/s²', 2, AS.ok ? `théorique · ${AS.nm} match(s)` : `profil pas assez fiable (${AS.nm} match(s))`, a0Rank, col) + phyTile('Vitesse max théorique (S0)', AS.ok ? AS.S0 : null, 'km/h', 1, 'profil accélération-vitesse', s0Rank, col)
+      + phyTile('Puissance max (Pmax)', AS.ok ? AS.pmax : null, 'W/kg', 1, ORI ? `profil ${ORI.lab.toLowerCase()} (${ORI.d > 0 ? '+' : ''}${fmt(ORI.d, 0)} % vs poste)` : 'A0 × S0 / 4', pmRank, col)
       + phyTile(`Distance pour atteindre ${VS.thr} km/h`, VS.d30, 'm', 1, VS.L.length ? `médiane de ${VS.L.length} course(s) propre(s) · ${fmt(VS.t30, 1)} s` : `aucune course propre partie sous ${SLOW0} km/h n’atteint ${VS.thr} km/h`, d30Rank, col)
       : `<div class="dng-t"><span>Explosivité</span><small>Importez le tracking des matchs pour mesurer les accélérations.</small></div>`]]);
   // 1. Par match
@@ -5198,9 +5228,12 @@ function renderPhyPlayer(ms, lg, TN, PI) {
   const pAvgA = peerA.length ? mean(peerA.map(x => x.A0)) : null, pAvgS = peerA.length ? mean(peerA.map(x => x.S0)) : null;
   const exNote = VS.L0.length > VS.L.length ? `<p class="note">${VS.L0.length - VS.L.length} course(s) écartée(s) de la distance au seuil : ${[['turn', 'en virage (trajet moins de 90 % rectiligne)'], ['duel', `au duel (adversaire à moins de ${fmt(SPD_DUEL, 1)} m)`], ['ball', 'balle au pied']].filter(([k]) => VS.EX[k]).map(([k, t]) => `${VS.EX[k]} ${t}`).join(', ')}.</p>` : '';
   const asHTML = !AS.nm ? '' : `<h3 style="font-size:14px;margin:0 0 6px">Profil accélération-vitesse</h3>
-      <div class="pt-row" style="margin-bottom:10px">${phyTile('A0 : accélération max', AS.A0, 'm/s²', 2, AS.ok ? 'théorique, à vitesse nulle' : 'profil pas assez fiable', a0Rank, col)}${phyTile('S0 : vitesse max', AS.S0, 'km/h', 1, 'théorique, accélération nulle', s0Rank, col)}${phyTile('Fiabilité (R²)', AS.r2, '', 2, `${AS.P.length} points · ${AS.nm} match(s)${AS.out ? ` · ${AS.out} aberrant(s) retiré(s)` : ''}`, null, col)}${phyTile(`Moyenne des ${ROLE_PL[rl] || 'joueurs'}`, pAvgA, 'm/s²', 2, pAvgS ? `A0 · S0 ${fmt(pAvgS, 1)} km/h` : 'A0', null, lc)}</div>
+      <div class="pt-row" style="margin-bottom:10px">${phyTile('A0 : accélération max', AS.A0, 'm/s²', 2, AS.ok ? 'théorique, à vitesse nulle' : 'profil pas assez fiable', a0Rank, col)}${phyTile('S0 : vitesse max', AS.S0, 'km/h', 1, 'théorique, accélération nulle', s0Rank, col)}${phyTile('τ : temps d’accélération', AS.tau, 's', 2, 'S0 / A0 : plus c’est court, plus il atteint vite sa vitesse max', null, col)}${phyTile('Pmax : puissance max', AS.pmax, 'W/kg', 1, 'A0 × S0 / 4', pmRank, col)}
+      ${ORI ? `<div class="dng-t"><span>Profil</span><b style="color:${ORI.col}">${ORI.lab}</b><small>A0 / S0 ${ORI.d > 0 ? '+' : ''}${fmt(ORI.d, 0)} % par rapport aux ${esc(ROLE_PL[rl] || 'joueurs du poste')}</small></div>` : ''}
+      ${phyTile('Fiabilité (R²)', AS.r2, '', 2, `${AS.P.length} points · ${AS.nm} match(s)${AS.out ? ` · ${AS.out} aberrant(s) retiré(s)` : ''}${AS.plaus === false && AS.A0 != null ? ' · valeurs peu plausibles' : ''}`, null, col)}${phyTile(`Moyenne des ${ROLE_PL[rl] || 'joueurs'}`, pAvgA, 'm/s²', 2, pAvgS ? `A0 · S0 ${fmt(pAvgS, 1)} km/h` : 'A0', null, lc)}</div>
       <div style="height:260px;position:relative"><canvas id="chPpAS"></canvas></div>
-      <p class="note">Chaque point = la plus forte accélération du joueur à cette vitesse (tranches de 0,2 m/s, tous les matchs avec tracking, ballon en jeu). La droite donne <b>A0</b> (où elle coupe l’axe vertical : capacité à démarrer fort) et <b>S0</b> (où elle coupe l’axe horizontal : vitesse max théorique). Méthode « in situ » de Morin et al. (2021). Fiable à partir de ${AS_MIN_PTS} points, ${AS_MIN_M} matchs et un R² d’au moins ${AS_MIN_R2}.</p>
+      <p class="note">Méthode « in situ » de Morin et al. (2021) : pour chaque tranche de 0,2 m/s à partir de 3 m/s, les <b>2 meilleures accélérations</b> du joueur (deux efforts différents), sur tous les matchs de la période avec tracking, ballon en jeu. La droite donne <b>A0</b> (où elle coupe l’axe vertical : capacité à démarrer fort) et <b>S0</b> (où elle coupe l’axe horizontal : vitesse max théorique) ; points à plus de 2 écarts-types de la droite retirés. Profil retenu à partir de ${AS_MIN_PTS} points, ${AS_MIN_M} matchs, un R² d’au moins ${AS_MIN_R2}, des vitesses jusqu’à 25 km/h et des valeurs plausibles (A0 de 4 à 12 m/s², S0 de 25 à 41 km/h).${AS.v4 ? ` <b>${AS.v4} match(s) importé(s) avant cette version : 1 seul point par tranche ; réimportez le tracking pour en avoir 2.</b>` : ''}</p>
+      ${AS.nm >= 7 ? `<h3 style="font-size:14px;margin:14px 0 6px">Évolution au fil de la saison <small class="muted" style="font-weight:400">(profil sur les 6 derniers matchs à chaque journée)</small></h3><div style="height:220px;position:relative"><canvas id="chPpASev"></canvas></div><p class="note">Une baisse durable de A0 ou de S0 peut signaler de la fatigue, une gêne ou un retour de blessure ; une hausse, une progression. Points vides = profil pas assez fiable sur la fenêtre.</p>` : ''}
       <h3 style="font-size:14px;margin:16px 0 6px">Départs arrêtés jusqu’à ${TH} km/h</h3>`;
   $('#ppExp').innerHTML = !VS.nm ? '<div class="empty">Aucun match avec tracking pour ce joueur : importez les dossiers complets (fichier tracking-produced.jsonl).</div>'
     : asHTML + (!VS.L.length ? `<div class="empty">Ce joueur n’a pas atteint ${TH} km/h en partant de moins de ${SLOW0} km/h sur les matchs avec tracking (courses propres).</div>${exNote}${oldNote}`
@@ -5218,6 +5251,11 @@ ${fewNote}${exNote}${badNote}${oldNote}
       ...(AS.A0 ? [{label: `Profil : A0 ${fmt(AS.A0, 2)} m/s² · S0 ${fmt(AS.S0, 1)} km/h`, type: 'line', data: [{x: 0, y: AS.A0}, {x: AS.S0 / 3.6, y: 0}], borderColor: css('--text'), borderDash: [6, 4], borderWidth: 2, pointRadius: 0}] : [])]},
       options: {plugins: {legend: {position: 'bottom'}, tooltip: {callbacks: {label: c => `${fmt(c.raw.x * 3.6, 1)} km/h : ${fmt(c.raw.y, 2)} m/s²`}}},
         scales: {x: {type: 'linear', min: 0, max: xs[1], title: {display: true, text: 'Vitesse (m/s)'}, grid: {color: css('--grid')}}, y: {min: 0, title: {display: true, text: 'Accélération (m/s²)'}, grid: {color: css('--grid')}}}}}); }
+  if (AS.nm >= 7 && $('#chPpASev')) { const RW = asRolling(ms, pid, 6);
+    chart('chPpASev', {type: 'line', data: {labels: RW.map(r => 'J' + r.j), datasets: [
+      {label: 'A0 (m/s²)', data: RW.map(r => r.ok ? r.A0 : null), borderColor: col, backgroundColor: col, yAxisID: 'y', spanGaps: true, tension: .25, pointRadius: 3},
+      {label: 'S0 (km/h)', data: RW.map(r => r.ok ? r.S0 : null), borderColor: css('--text-3'), backgroundColor: css('--text-3'), borderDash: [5, 4], yAxisID: 'y1', spanGaps: true, tension: .25, pointRadius: 3}]},
+      options: {plugins: {legend: {position: 'bottom'}}, scales: {y: {position: 'left', title: {display: true, text: 'A0 (m/s²)'}, grid: {color: css('--grid')}}, y1: {position: 'right', title: {display: true, text: 'S0 (km/h)'}, grid: {display: false}}, x: {grid: {display: false}}}}}); }
 }
 
 /* ---------- Sous-onglet Face à face ---------- */
