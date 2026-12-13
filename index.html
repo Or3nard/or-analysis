@@ -1797,8 +1797,8 @@ function baseFromMeta(meta, md) {
     L: (meta ? meta.pitchLength : d.pitchLength) || 105,
     W: (meta ? meta.pitchWidth : d.pitchWidth) || 68,
     periods: (meta || d).periods.map(p => ({n: p.number, dur: (p.endFrameClock - p.startFrameClock) / 1000, hap: p.homeAttPositive !== false, wc: p.startFrameClock})),
-    home: {id: meta ? meta.homeSsiId : d.homeTeam.id, name: d ? d.homeTeam.name : dh || 'Domicile', opta: meta ? meta.homeOptaUuid : d.homeTeam.externalIds.performId, full: !!d},
-    away: {id: meta ? meta.awaySsiId : d.awayTeam.id, name: d ? d.awayTeam.name : da || 'Extérieur', opta: meta ? meta.awayOptaUuid : d.awayTeam.externalIds.performId, full: !!d},
+    home: {id: meta ? meta.homeSsiId : d.homeTeam.id, name: d ? d.homeTeam.name : dh || 'Domicile', opta: meta ? meta.homeOptaUuid : d.homeTeam.externalIds.performId, on: String(meta ? meta.homeOptaId : (d.homeTeam.externalIds || {}).optaId || ''), full: !!d},
+    away: {id: meta ? meta.awaySsiId : d.awayTeam.id, name: d ? d.awayTeam.name : da || 'Extérieur', opta: meta ? meta.awayOptaUuid : d.awayTeam.externalIds.performId, on: String(meta ? meta.awayOptaId : (d.awayTeam.externalIds || {}).optaId || ''), full: !!d},
     score: [(meta || d).homeScore, (meta || d).awayScore],
     players: {}
   };
@@ -1823,6 +1823,9 @@ function procInsight(m, rows) {
   const optaToSsi = {};
   for (const [pid, p] of Object.entries(m.players)) if (p.opta) optaToSsi[p.opta] = pid;
   const teamOf = {[m.home.opta]: m.home.id, [m.away.opta]: m.away.id};
+  // identifiant Opta de l'équipe parfois absent des métadonnées (« Unknown perform ») : on le retrouve par le numéro Opta de l'équipe porté par chaque événement
+  { const byN = {}; if (m.home.on) byN[m.home.on] = m.home.id; if (m.away.on) byN[m.away.on] = m.away.id;
+    for (const r of rows) { const o = r && r.optaEvent; if (o && o.contestantId && !teamOf[o.contestantId] && byN[String(o.opContestantId)]) teamOf[o.contestantId] = byN[String(o.opContestantId)]; } }
   const opp = t => t === m.home.id ? m.away.id : m.home.id;
   const ev = {passes: [], shots: [], goals: [], carries: [], poss: [], recs: [], corners: [], opta: [], subs: []};
   const shotMk = {}, shotMkList = [], optaRaw = [];
