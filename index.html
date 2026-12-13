@@ -1821,11 +1821,19 @@ function procInsight(m, rows) {
   const L = m.L, W = m.W;
   const nx = x => r1((x + L / 2) / L * 105), ny = y => r1((W / 2 - y) / W * 68);
   const optaToSsi = {};
-  for (const [pid, p] of Object.entries(m.players)) if (p.opta) optaToSsi[p.opta] = pid;
+  const noOpta = u => !u || /unknown/i.test(u);
+  for (const [pid, p] of Object.entries(m.players)) if (!noOpta(p.opta)) optaToSsi[p.opta] = pid;
   const teamOf = {[m.home.opta]: m.home.id, [m.away.opta]: m.away.id};
   // identifiant Opta de l'équipe parfois absent des métadonnées (« Unknown perform ») : on le retrouve par le numéro Opta de l'équipe porté par chaque événement
   { const byN = {}; if (m.home.on) byN[m.home.on] = m.home.id; if (m.away.on) byN[m.away.on] = m.away.id;
     for (const r of rows) { const o = r && r.optaEvent; if (o && o.contestantId && !teamOf[o.contestantId] && byN[String(o.opContestantId)]) teamOf[o.contestantId] = byN[String(o.opContestantId)]; } }
+  // joueur sans identifiant Opta dans les métadonnées (« Unknown opta ») : retrouvé par son équipe et son numéro dans la composition Opta
+  for (const r of rows) { const o = r && r.optaEvent; if (!o || o.typeId !== 34 || !teamOf[o.contestantId]) continue;
+    const q = {}; (o.qualifier || []).forEach(x => q[x.qualifierId] = x.value);
+    const ids = String(q[30] || '').split(',').map(x => x.trim()), nums = String(q[59] || '').split(',').map(x => +x);
+    ids.forEach((u, i) => { if (!u || optaToSsi[u] || !nums[i]) return;
+      const c = Object.entries(m.players).filter(([, p]) => p.team === teamOf[o.contestantId] && p.num === nums[i] && noOpta(p.opta));
+      if (c.length === 1) { optaToSsi[u] = c[0][0]; c[0][1].opta = u; } }); }
   const opp = t => t === m.home.id ? m.away.id : m.home.id;
   const ev = {passes: [], shots: [], goals: [], carries: [], poss: [], recs: [], corners: [], opta: [], subs: []};
   const shotMk = {}, shotMkList = [], optaRaw = [];
