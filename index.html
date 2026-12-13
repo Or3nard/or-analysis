@@ -2296,10 +2296,12 @@ async function fixesLoad() {
 // fiche finale d'un identifiant (suit les fusions en chaîne)
 function fixTarget(kind, id) { let x = id, n = 0; while (FIX[kind][x] && FIX[kind][x].into && n++ < 10) x = FIX[kind][x].into; return x; }
 // remplace, dans les matchs chargés, les identifiants fusionnés par celui de la fiche gardée (en mémoire : les fichiers importés ne changent pas)
+// matchs déjà traités (en mémoire seulement : un repère enregistré avec le match le ferait sauter au chargement suivant)
+const FX_DONE = new WeakMap();
 function applyFixes() {
   const map = {}; for (const kind of ['team', 'player']) for (const id in FIX[kind]) if (FIX[kind][id].into) map[id] = fixTarget(kind, id);
   const keys = Object.keys(map);
-  for (const m of Object.values(S.matches)) { if (m._fx === FIX.v) continue; m._fx = FIX.v; if (!keys.length) continue;
+  for (const m of Object.values(S.matches)) { delete m._fx; if (FX_DONE.get(m) === FIX.v) continue; FX_DONE.set(m, FIX.v); if (!keys.length) continue;
     const walk = o => { if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) { const v = o[i]; if (typeof v === 'string') { if (map[v]) o[i] = map[v]; } else if (v && typeof v === 'object') walk(v); } return; }
       for (const k of Object.keys(o)) { let v = o[k]; if (typeof v === 'string') { if (map[v]) o[k] = map[v]; } else if (v && typeof v === 'object') walk(v);
         if (map[k]) { const nk = map[k]; if (o[nk] === undefined) o[nk] = o[k]; delete o[k]; } } };
@@ -2344,7 +2346,7 @@ function fixDupes(I) {
   const span = o => { const d = [...o.ms].map(id => S.matches[id] && S.matches[id].date).filter(Boolean); return [Math.min(...d), Math.max(...d)]; };
   const overlap = (a, b) => { if (a.team === b.team) return false; const [a0, a1] = span(a), [b0, b1] = span(b); return Math.min(a1, b1) - Math.max(a0, b0) > 14 * 864e5; };
   const disjoint = (a, b) => { for (const id of a.ms) if (b.ms.has(id)) return false; return true; };
-  const ign = (a, b) => FIX.ignore[[a, b].sort().join('|')];
+  const ign = (a, b) => FIX.ignore[[a, b].sort().join('|')] || ((FIX.team[a] || FIX.player[a] || {}).into) || ((FIX.team[b] || FIX.player[b] || {}).into);
   const T = Object.values(I.T);
   for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j]; if (closeT(a.name, b.name) && disjoint(a, b) && !ign(a.id, b.id)) out.push({kind: 'team', a, b}); }
   const P = Object.values(I.P), byLast = {};
