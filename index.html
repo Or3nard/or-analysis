@@ -1583,7 +1583,7 @@ async function importFiles(list) {
   for (const id of [...touched]) {
     const sg = (sigs[id] || []).sort().join(',') + '|v' + EV_VER + '|p' + PHYS_VER;
     const prev = before[id];
-    if (prev && prev.srcSig === sg && prev.ev && prev.ev.v === EV_VER) { S.matches[id] = prev; touched.delete(id); skipped++; continue; }
+    if (prev && prev.srcSig === sg && prev.ev && prev.ev.v === EV_VER && prev.home && prev.home.on !== undefined) { /* on absent = importé avant la reprise des identifiants d'équipe manquants : on retraite */ S.matches[id] = prev; touched.delete(id); skipped++; continue; }
     const m = S.matches[id];
     finalizeMinutes(m);
     // nouveau match → championnat choisi ; match existant → garde son championnat
